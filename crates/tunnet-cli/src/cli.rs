@@ -17,7 +17,8 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
-    Enroll(crate::cmds_bootstrap::EnrollArgs),
+    #[cfg(feature = "managed")]
+    Enroll(crate::cmds_managed::EnrollArgs),
     Up,
     Down,
     #[command(subcommand)]
@@ -37,17 +38,23 @@ pub enum Command {
     SshKeyscan(crate::cmds_ssh::SshKeyscanArgs),
     SshProxy(crate::cmds_ssh::SshProxyArgs),
     Send(crate::cmds_send::SendArgs),
-    Login(crate::cmds_bootstrap::LoginArgs),
-    Logout(crate::cmds_bootstrap::LogoutArgs),
+    #[cfg(feature = "managed")]
+    Login(crate::cmds_managed::LoginArgs),
+    #[cfg(feature = "managed")]
+    Logout(crate::cmds_managed::LogoutArgs),
     Update(crate::cmds_update::UpdateArgs),
     Validate(crate::cmds::ValidateArgs),
     Reload(crate::cmds::ReloadArgs),
+    #[cfg(feature = "managed")]
     #[command(subcommand)]
     Labels(crate::cmds_device::LabelsCommand),
+    #[cfg(feature = "managed")]
     #[command(subcommand)]
     Tag(crate::cmds_device::TagCommand),
+    #[cfg(feature = "managed")]
     #[command(subcommand)]
     Machine(crate::cmds_device::MachineCommand),
+    #[cfg(feature = "managed")]
     #[command(subcommand)]
     Posture(crate::cmds_posture::PostureCommand),
     Create(crate::cmds_direct::CreateArgs),
@@ -60,12 +67,14 @@ pub enum Command {
     Connect(crate::cmds_direct::ConnectArgs),
     #[command(subcommand)]
     Firewall(crate::cmds_direct::FirewallCommand),
+    #[cfg(feature = "managed")]
     #[command(subcommand)]
     Policy(crate::cmds_policy::PolicyCommand),
     #[command(subcommand, name = "coordinator-policy")]
     CoordinatorPolicy(crate::cmds_direct::PolicyCommand),
     KeepAlive(crate::cmds_direct::KeepAliveArgs),
-    UpgradeToManaged(crate::cmds_direct::UpgradeArgs),
+    #[cfg(feature = "managed")]
+    UpgradeToManaged(crate::cmds_managed::UpgradeArgs),
     Leave(crate::cmds_direct::LeaveArgs),
 }
 

@@ -51,6 +51,11 @@ pub use observe::{MeshObservation, ObservedNetwork};
 #[cfg(feature = "local_api")]
 pub use transport::{default_api_path, endpoint_reachable};
 
+#[cfg(all(feature = "local_api", feature = "managed"))]
+const CONNECT_HINT: &str = "Use `tunnet create` for Direct or `tunnet enroll` for Managed";
+#[cfg(all(feature = "local_api", not(feature = "managed")))]
+const CONNECT_HINT: &str = "Use `tunnet create` or `tunnet join`";
+
 /// Load persisted agent state (for display / network selection).
 #[cfg(feature = "local_api")]
 pub fn discover_agent_state(
@@ -60,8 +65,7 @@ pub fn discover_agent_state(
     let paths = crate::state::StatePaths::resolve(state_dir);
     crate::state::PersistedState::try_load(&paths)?.with_context(|| {
         format!(
-            "not connected to a network yet (no state in {}). \
-                 Use `tunnet create` for Direct or `tunnet enroll` for Managed",
+            "not connected to a network yet (no state in {}). {CONNECT_HINT}",
             paths.state_file().display()
         )
     })

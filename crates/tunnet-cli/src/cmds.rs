@@ -157,6 +157,11 @@ pub async fn ensure_daemon_running(
     ipc_or_err(state_dir).await
 }
 
+#[cfg(feature = "managed")]
+const IDLE_HINT: &str = "  Idle - run `tunnet create` / `enroll` / `join`";
+#[cfg(not(feature = "managed"))]
+const IDLE_HINT: &str = "  Idle - run `tunnet create` / `join`";
+
 pub async fn run_status(args: StatusArgs) -> anyhow::Result<()> {
     let out = Output::new(args.json);
     let paths = StatePaths::resolve(args.state_dir.as_deref());
@@ -180,7 +185,7 @@ pub async fn run_status(args: StatusArgs) -> anyhow::Result<()> {
         out.writeln(format!("  network    {}", out.dim("not connected")));
         print_daemon_lines(&out, daemon_up, &service);
         if daemon_up {
-            out.writeln(out.dim("  Idle - run `tunnet create` / `enroll` / `join`"));
+            out.writeln(out.dim(IDLE_HINT));
         } else {
             out.writeln(out.dim(
                 "  Start the daemon with `tunnet service start` (or `tunnetd` for foreground).",
