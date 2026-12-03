@@ -4,6 +4,7 @@
 //! task = transient or high-throughput work.** Packet forwarding never passes
 //! through actor mailboxes; Iroh remains the network transport.
 
+#[cfg(feature = "managed")]
 pub mod control;
 pub mod dataplane;
 #[cfg(feature = "posture")]
@@ -23,6 +24,7 @@ pub(crate) const ROUTE_MAILBOX: usize = 16;
 pub(crate) const DATAPLANE_MAILBOX: usize = 16;
 #[cfg(feature = "posture")]
 pub(crate) const POSTURE_MAILBOX: usize = 32;
+#[cfg(feature = "managed")]
 pub(crate) const CONTROL_MAILBOX: usize = 128;
 pub(crate) const PRESENCE_MAILBOX: usize = 16;
 #[cfg(feature = "updater")]

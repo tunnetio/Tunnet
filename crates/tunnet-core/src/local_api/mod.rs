@@ -30,6 +30,8 @@ pub mod transport;
 
 #[cfg(feature = "local_api")]
 pub use bootstrap::BootstrapOps;
+#[cfg(all(feature = "local_api", feature = "managed"))]
+pub use bootstrap::ManagedOps;
 #[cfg(feature = "local_api")]
 pub use bootstrap_router::BootstrapApiState;
 #[cfg(feature = "local_api")]
