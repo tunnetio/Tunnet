@@ -14,6 +14,11 @@ pub mod bootstrap;
 pub mod bootstrap_router;
 #[cfg(feature = "local_api")]
 pub mod handlers;
+#[cfg(all(feature = "local_api", feature = "managed"))]
+mod managed;
+#[cfg(all(feature = "local_api", not(feature = "managed")))]
+#[path = "managed_disabled.rs"]
+mod managed;
 #[cfg(feature = "local_api")]
 pub mod router;
 #[cfg(feature = "local_api")]
