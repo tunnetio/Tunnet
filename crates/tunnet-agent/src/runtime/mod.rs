@@ -36,6 +36,8 @@ pub struct AgentConfig {
     pub state_dir: PathBuf,
     pub hostname: Option<String>,
     pub ifname: String,
+    /// Control-plane poll interval (Managed mode).
+    #[cfg(feature = "managed")]
     pub poll_secs: u64,
     pub metrics_bind: String,
     pub disable_gossip: bool,
@@ -53,6 +55,7 @@ impl AgentConfig {
             state_dir: state_dir.into(),
             hostname: None,
             ifname: "tunnet0".into(),
+            #[cfg(feature = "managed")]
             poll_secs: 30,
             metrics_bind: "127.0.0.1:9100".into(),
             disable_gossip: false,

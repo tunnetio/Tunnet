@@ -38,17 +38,6 @@ impl AgentBootstrapOps {
             .ok_or_else(|| map_error("embedded runtime handle is missing"))
     }
 
-    pub(crate) async fn activate_if_idle(&self) -> Result<(), ApiError> {
-        let handle = self.require_handle()?;
-        if handle.snapshot().await.lifecycle == crate::runtime::AgentLifecycle::Idle {
-            handle
-                .activate_persisted()
-                .await
-                .map_err(|e| map_error(format!("{e:#}")))?;
-        }
-        Ok(())
-    }
-
     pub(crate) fn state_dir(&self) -> Option<String> {
         Some(self.paths.root().to_string_lossy().into_owned())
     }

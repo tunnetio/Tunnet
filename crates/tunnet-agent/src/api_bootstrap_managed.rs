@@ -26,6 +26,17 @@ use tunnet_posture::{
 use crate::api_bootstrap::AgentBootstrapOps;
 
 impl AgentBootstrapOps {
+    async fn activate_if_idle(&self) -> Result<(), ApiError> {
+        let handle = self.require_handle()?;
+        if handle.snapshot().await.lifecycle == crate::runtime::AgentLifecycle::Idle {
+            handle
+                .activate_persisted()
+                .await
+                .map_err(|e| map_error(format!("{e:#}")))?;
+        }
+        Ok(())
+    }
+
     async fn signed_client(&self) -> anyhow::Result<SignedClient> {
         let policy = SealPolicy::from_env_and_flag(false);
         let (identity, persisted, _) = load_agent(&self.paths, policy)?;
@@ -104,7 +115,7 @@ impl ManagedOps for AgentBootstrapOps {
             .map(serde_json::to_string)
             .transpose()
             .map_err(map_error)?;
-        let args = crate::cli::EnrollArgs {
+        let args = crate::cmds_enroll::EnrollArgs {
             control_url: req.control_url,
             token: req.token,
             org: req.org,
@@ -118,7 +129,7 @@ impl ManagedOps for AgentBootstrapOps {
             management_url: req.management_url,
             dashboard_url: req.dashboard_url,
         };
-        crate::cli::run_enroll(args, self.state_dir().as_deref())
+        crate::cmds_enroll::run_enroll(args, self.state_dir().as_deref())
             .await
             .map_err(|e| map_error(format!("{e:#}")))?;
         self.activate_if_idle().await?;
@@ -126,11 +137,11 @@ impl ManagedOps for AgentBootstrapOps {
     }
 
     async fn network_upgrade(&self, req: NetworkUpgradeRequest) -> Result<OkResponse, ApiError> {
-        let args = crate::cmds_direct::UpgradeArgs {
+        let args = crate::cmds_enroll::UpgradeArgs {
             control_url: req.control_url,
             token: req.token,
         };
-        crate::cmds_direct::run_upgrade(args, self.state_dir().as_deref())
+        crate::cmds_enroll::run_upgrade(args, self.state_dir().as_deref())
             .await
             .map_err(map_error)?;
         Ok(ok("upgraded to managed network"))

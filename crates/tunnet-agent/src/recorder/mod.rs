@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use iroh::endpoint::Connection;
 use tunnet_common::ws::ClientMsg;
-use tunnet_core::SignedClient;
 use tunnet_core::recording::read_meta;
 
 pub use store::{ActiveCastWriter, FinalizedCast, RecordingStore};
@@ -16,7 +15,7 @@ pub async fn serve_recording_connection(
     conn: Connection,
     store: Arc<RecordingStore>,
     cp_tx: Option<tokio::sync::mpsc::Sender<ClientMsg>>,
-    signed: Option<SignedClient>,
+    signed: Option<crate::managed::ControlClient>,
     self_endpoint_id: String,
 ) {
     let peer = conn.remote_id();
@@ -49,7 +48,7 @@ async fn handle_recording_stream(
     recv: &mut iroh::endpoint::RecvStream,
     store: Arc<RecordingStore>,
     cp_tx: Option<tokio::sync::mpsc::Sender<ClientMsg>>,
-    signed: Option<SignedClient>,
+    signed: Option<crate::managed::ControlClient>,
     self_endpoint_id: String,
     src_peer: String,
 ) -> anyhow::Result<()> {

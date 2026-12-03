@@ -10,7 +10,7 @@ use parking_lot::Mutex;
 use russh::server::{Auth, ChannelOpenHandle, Handler, Msg, Session};
 use russh::{Channel, ChannelId, MethodKind, MethodSet, Pty};
 use tunnet_common::ws::ClientMsg;
-use tunnet_core::{AclEngine, ConnPool, RoutingTable, SignedClient};
+use tunnet_core::{AclEngine, ConnPool, RoutingTable};
 use uuid::Uuid;
 
 use super::authorize::{
@@ -37,7 +37,7 @@ pub struct SshServeDeps {
     pub cp_tx: Option<tokio::sync::mpsc::Sender<ClientMsg>>,
     pub pool: ConnPool,
     pub store: Option<Arc<RecordingStore>>,
-    pub signed: Option<SignedClient>,
+    pub signed: Option<crate::managed::ControlClient>,
     pub hostname: String,
     #[allow(dead_code)]
     pub network_name: String,

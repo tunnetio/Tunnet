@@ -41,6 +41,7 @@ pub(crate) const SUPERVISOR_MAILBOX: usize = 32;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ControlVersion {
     /// Snapshot-derived state with the snapshot's monotonic version.
+    #[cfg_attr(not(feature = "managed"), allow(dead_code))]
     Snapshot(u64),
     /// Explicit local intent (e.g. dataplane BringUp, direct operator
     /// commands): always applies, never touches the watermark.
@@ -115,6 +116,7 @@ impl OwnedTask {
     /// No deadlock: `send()` only waits for mailbox *capacity*, never for
     /// the actor to process the message, and shutdown always cancels first
     /// (taking the silent early return) with an abort fallback below.
+    #[cfg_attr(not(any(feature = "managed", feature = "updater")), allow(dead_code))]
     pub(crate) fn spawn_monitored<A, M, F>(
         name: &'static str,
         cancel: CancellationToken,
