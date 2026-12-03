@@ -105,6 +105,7 @@ pub(crate) async fn start_mesh(
     #[cfg(not(target_os = "android"))]
     let underlay_hosts = {
         let mut hosts = Vec::new();
+        #[cfg(feature = "managed")]
         if let Ok(managed) = persisted.require_managed() {
             hosts.extend(crate::dataplane::underlay_hosts_from_url(
                 &managed.control_url,

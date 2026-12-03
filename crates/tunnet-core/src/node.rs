@@ -288,10 +288,6 @@ impl CoreNode {
         cfg: CoreNodeConfig,
     ) -> anyhow::Result<Self> {
         match &persisted {
-            PersistedState::Managed(m) => {
-                let _ = (&identity, &paths, &cfg, m);
-                anyhow::bail!("managed mode requires the `managed` feature");
-            }
             PersistedState::Direct { networks } => {
                 if networks.is_empty() {
                     anyhow::bail!("no Direct networks joined");

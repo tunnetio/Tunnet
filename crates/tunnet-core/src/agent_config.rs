@@ -365,6 +365,7 @@ impl TunnetConfig {
                     );
                 }
             }
+            #[cfg(feature = "managed")]
             PersistedState::Managed(_) => {}
         }
         Ok(cfg)

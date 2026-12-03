@@ -149,7 +149,17 @@ impl AgentRuntime {
 }
 
 pub(crate) fn has_network_state(paths: &StatePaths) -> bool {
-    paths.secrets_file().is_file() && matches!(PersistedState::try_load(paths), Ok(Some(_)))
+    if !paths.secrets_file().is_file() {
+        return false;
+    }
+    match PersistedState::try_load(paths) {
+        Ok(state) => state.is_some(),
+        // Report it through activation instead of starting idle.
+        #[cfg(not(feature = "managed"))]
+        Err(e) => e.is::<tunnet_core::ManagedStateUnsupported>(),
+        #[cfg(feature = "managed")]
+        Err(_) => false,
+    }
 }
 
 /// Make a device name usable as a Tunnet hostname.
@@ -242,6 +252,38 @@ mod tests {
         };
         assert!(
             err.to_string().contains("create state dir"),
+            "unexpected error: {err:#}"
+        );
+    }
+
+    #[cfg(all(not(feature = "managed"), not(target_os = "android")))]
+    #[tokio::test]
+    async fn managed_enrollment_fails_activation_with_a_clear_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = StatePaths::resolve(Some(dir.path().to_str().unwrap()));
+        let secrets =
+            tunnet_core::AgentSecrets::from_identity(&tunnet_core::AgentIdentity::generate());
+        tunnet_core::secret_store::save_secrets(
+            &paths,
+            &secrets,
+            tunnet_core::SealPolicy {
+                allow_encrypt: false,
+            },
+        )
+        .expect("save secrets");
+        std::fs::write(
+            paths.state_file(),
+            br#"{"mode":"managed","control_url":"http://localhost:8080","network_name":"default"}"#,
+        )
+        .expect("write state");
+
+        assert!(has_network_state(&paths));
+        let err = AgentRuntime::start(AgentConfig::new(dir.path()), None)
+            .await
+            .err()
+            .expect("activation must fail");
+        assert!(
+            format!("{err:#}").contains("does not include Managed mode"),
             "unexpected error: {err:#}"
         );
     }

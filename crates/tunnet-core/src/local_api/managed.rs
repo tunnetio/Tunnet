@@ -1,9 +1,15 @@
 //! Local API handlers that talk to the control plane (Managed mode only).
 
 use anyhow::Context;
-use tunnet_common::local_api::{
-    ControlPlaneStatusInfo, SshRecordingInfo, SshSessionInfo, TunnelInfo,
+use tunnet_common::local_api::permissions::{
+    DATA_PLANE_WRITE, EVENTS_READ, SERVE, STATUS_READ, TUNNEL,
 };
+use tunnet_common::local_api::{
+    ApiError, ApiErrorCode, ControlPlaneStatusInfo, NetworkSummary, SshRecordingInfo,
+    SshSessionInfo, TunnelInfo,
+};
+
+use super::handlers::{api_err, firewall_stats_for_network, iroh_relay_status};
 
 use super::state::LocalApiState;
 
@@ -292,4 +298,63 @@ pub(crate) fn control_plane_status(state: &LocalApiState) -> Option<ControlPlane
             last_error: s.last_error,
         }
     })
+}
+
+/// Summary of the Managed network, or `None` when this node is not Managed.
+pub(crate) fn network_summary(
+    state: &LocalApiState,
+    network_id: uuid::Uuid,
+    (peers_total, peers_online): (usize, usize),
+    (expires_at, expires_in_secs): (Option<String>, Option<u64>),
+    control: Option<ControlPlaneStatusInfo>,
+) -> Option<Result<NetworkSummary, ApiError>> {
+    let managed = state.node.persisted.as_managed()?;
+    if managed.network_id != network_id {
+        return Some(Err(api_err(
+            ApiErrorCode::NotFound,
+            format!("network {network_id} not found"),
+        )));
+    }
+    let (firewall_drops, conntrack_entries) = firewall_stats_for_network(state, network_id);
+    Some(Ok(NetworkSummary {
+        network_id: network_id.to_string(),
+        network_name: managed.network_name.clone(),
+        mode: "managed".into(),
+        ip: state.node.self_ipv4.to_string(),
+        role: "managed".into(),
+        peers_total,
+        peers_online,
+        organization_id: Some(managed.organization_id.clone()),
+        control_url: Some(managed.control_url.clone()),
+        management_url: managed.management_url.clone(),
+        dashboard_url: managed.dashboard_url.clone(),
+        firewall_drops,
+        conntrack_entries,
+        relay_status: iroh_relay_status(&state.node.endpoint),
+        expires_at,
+        expires_in_secs,
+        keep_alive: Some(state.node.tunnel_pool.keep_alive_global()),
+        control,
+    }))
+}
+
+/// Restrict Local API permissions to the control plane's local UI policy.
+pub(crate) fn apply_local_ui_policy(state: &LocalApiState, permissions: &mut Vec<String>) {
+    let Some(managed) = state.node.persisted.as_managed() else {
+        return;
+    };
+    let ui = &managed.local_ui;
+    if !ui.enabled {
+        permissions.retain(|p| p == STATUS_READ || p == EVENTS_READ);
+        return;
+    }
+    if !ui.allow_disconnect {
+        permissions.retain(|p| p != DATA_PLANE_WRITE);
+    }
+    if !ui.allow_serve {
+        permissions.retain(|p| p != SERVE);
+    }
+    if !ui.allow_tunnel {
+        permissions.retain(|p| p != TUNNEL);
+    }
 }

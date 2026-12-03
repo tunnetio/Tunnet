@@ -6,9 +6,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use tokio::sync::mpsc;
-use tunnet_common::local_api::permissions::{
-    DATA_PLANE_WRITE, EVENTS_READ, LIFECYCLE, SERVE, STATUS_READ, TUNNEL,
-};
+use tunnet_common::local_api::permissions::{EVENTS_READ, LIFECYCLE, STATUS_READ};
 use tunnet_common::local_api::{
     API_VERSION, ApiError, ApiErrorCode, DiagInfo, DirectFirewallPendingResponse,
     DirectFirewallResponse, DirectFirewallRuleInfo, DirectPendingInfo, DirectPolicyResponse,
@@ -302,7 +300,7 @@ fn expiry_fields(state: &LocalApiState) -> (Option<String>, Option<u64>) {
     (None, None)
 }
 
-fn firewall_stats_for_network(
+pub(super) fn firewall_stats_for_network(
     state: &LocalApiState,
     network_id: uuid::Uuid,
 ) -> (Option<u64>, Option<usize>) {
@@ -319,7 +317,8 @@ fn firewall_stats_for_network(
         .unwrap_or((None, None))
 }
 
-fn iroh_relay_status(endpoint: &iroh::Endpoint) -> String {
+#[cfg(feature = "managed")]
+pub(super) fn iroh_relay_status(endpoint: &iroh::Endpoint) -> String {
     use iroh::Watcher;
     let mut watcher = endpoint.home_relay_status();
     let statuses = watcher.get();
@@ -449,35 +448,14 @@ pub(crate) fn build_network_summary(
     let (expires_at, expires_in_secs) = expiry_fields(state);
     let control = control_plane_status(state);
 
-    if let Some(managed) = state.node.persisted.as_managed() {
-        if managed.network_id != network_id {
-            return Err(api_err(
-                ApiErrorCode::NotFound,
-                format!("network {network_id} not found"),
-            ));
-        }
-        let relay_status = iroh_relay_status(&state.node.endpoint);
-        let (firewall_drops, conntrack_entries) = firewall_stats_for_network(state, network_id);
-        return Ok(NetworkSummary {
-            network_id: network_id.to_string(),
-            network_name: managed.network_name.clone(),
-            mode: "managed".into(),
-            ip: state.node.self_ipv4.to_string(),
-            role: "managed".into(),
-            peers_total,
-            peers_online,
-            organization_id: Some(managed.organization_id.clone()),
-            control_url: Some(managed.control_url.clone()),
-            management_url: managed.management_url.clone(),
-            dashboard_url: managed.dashboard_url.clone(),
-            firewall_drops,
-            conntrack_entries,
-            relay_status,
-            expires_at,
-            expires_in_secs,
-            keep_alive: Some(pool.keep_alive_global()),
-            control: control.clone(),
-        });
+    if let Some(summary) = super::managed::network_summary(
+        state,
+        network_id,
+        (peers_total, peers_online),
+        (expires_at.clone(), expires_in_secs),
+        control,
+    ) {
+        return summary;
     }
 
     let direct = state
@@ -561,6 +539,7 @@ pub(crate) fn build_node_summary(state: &LocalApiState) -> NodeSummary {
     let od = pool.on_demand_stats();
     let control = control_plane_status(state);
     let networks: Vec<NetworkSummary> = match &state.node.persisted {
+        #[cfg(feature = "managed")]
         crate::state::PersistedState::Managed(m) => {
             vec![
                 build_network_summary(state, m.network_id).unwrap_or_else(|_| NetworkSummary {
@@ -642,22 +621,7 @@ pub(crate) fn build_meta(state: &LocalApiState, peer: &PeerIdentity) -> MetaInfo
         .map(str::to_string)
         .collect();
 
-    if let Some(managed) = state.node.persisted.as_managed() {
-        let ui = &managed.local_ui;
-        if !ui.enabled {
-            permissions.retain(|p| p == STATUS_READ || p == EVENTS_READ);
-        } else {
-            if !ui.allow_disconnect {
-                permissions.retain(|p| p != DATA_PLANE_WRITE);
-            }
-            if !ui.allow_serve {
-                permissions.retain(|p| p != SERVE);
-            }
-            if !ui.allow_tunnel {
-                permissions.retain(|p| p != TUNNEL);
-            }
-        }
-    }
+    super::managed::apply_local_ui_policy(state, &mut permissions);
 
     MetaInfo {
         api_version: API_VERSION,

@@ -109,6 +109,7 @@ pub async fn persist_direct_create(
     let paths = paths(state_dir);
     paths.ensure()?;
     let existing = PersistedState::try_load(&paths)?;
+    #[cfg(feature = "managed")]
     if let Some(PersistedState::Managed(m)) = &existing {
         anyhow::bail!(
             "already enrolled in Managed network '{}'; run `tunnet reset --yes` first",
@@ -309,6 +310,7 @@ pub async fn persist_direct_join(
 
     let loaded = PersistedState::try_load(&paths)?;
     let (identity, existing_networks) = match loaded {
+        #[cfg(feature = "managed")]
         Some(PersistedState::Managed(m)) => anyhow::bail!(
             "already enrolled in Managed network '{}'; run `tunnet reset --yes` first",
             m.network_name

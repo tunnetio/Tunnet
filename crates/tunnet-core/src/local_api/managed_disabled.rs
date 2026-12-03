@@ -2,7 +2,7 @@
 //! every control-plane operation reports that Managed mode is unavailable.
 
 use tunnet_common::local_api::{
-    ControlPlaneStatusInfo, SshRecordingInfo, SshSessionInfo, TunnelInfo,
+    ApiError, ControlPlaneStatusInfo, NetworkSummary, SshRecordingInfo, SshSessionInfo, TunnelInfo,
 };
 
 use super::state::LocalApiState;
@@ -69,3 +69,15 @@ pub(crate) async fn poll_ssh_auth(
 pub(crate) fn control_plane_status(_state: &LocalApiState) -> Option<ControlPlaneStatusInfo> {
     None
 }
+
+pub(crate) fn network_summary(
+    _state: &LocalApiState,
+    _network_id: uuid::Uuid,
+    _peers: (usize, usize),
+    _expiry: (Option<String>, Option<u64>),
+    _control: Option<ControlPlaneStatusInfo>,
+) -> Option<Result<NetworkSummary, ApiError>> {
+    None
+}
+
+pub(crate) fn apply_local_ui_policy(_state: &LocalApiState, _permissions: &mut [String]) {}
