@@ -16,20 +16,20 @@ pub struct Args {
     pub admin_bind: String,
 
     /// Shared HMAC secret for management → control-plane internal API.
-    #[arg(long, env = "TUNNET_SERVICE_SECRET")]
+    #[arg(long, env = "TUNNET_SERVICE_SECRET", hide_env_values = true)]
     pub service_secret: Option<SecretString>,
 
     /// AES-256 key for decrypting internal-CA leaf private keys (same as management).
     /// 64-char hex or 32-byte base64. Required when encrypted CA keys are used.
-    #[arg(long, env = "TUNNET_CA_ENCRYPTION_KEY")]
+    #[arg(long, env = "TUNNET_CA_ENCRYPTION_KEY", hide_env_values = true)]
     pub ca_encryption_key: Option<String>,
 
     /// Base64-encoded 32-byte Ed25519 policy signing key (shared across replicas).
-    #[arg(long, env = "TUNNET_POLICY_KEY")]
+    #[arg(long, env = "TUNNET_POLICY_KEY", hide_env_values = true)]
     pub policy_key_env: Option<String>,
 
     /// Postgres URL, e.g. postgres://user:pass@host/db
-    #[arg(long, env = "DATABASE_URL")]
+    #[arg(long, env = "DATABASE_URL", hide_env_values = true)]
     pub database_url: SecretString,
 
     /// Path to policy signing key file when TUNNET_POLICY_KEY env is unset (dev only).
