@@ -627,16 +627,20 @@ pub(crate) fn build_meta(state: &LocalApiState, peer: &PeerIdentity) -> MetaInfo
         api_version: API_VERSION,
         daemon_version: state.agent_version.clone(),
         mode: node_mode(state),
-        features: vec![
-            "node".into(),
-            "networks".into(),
-            "events".into(),
-            "dns".into(),
-            "routes".into(),
-            "diag".into(),
-        ],
+        features: meta_features(&["node", "networks", "events", "dns", "routes", "diag"]),
         permissions,
     }
+}
+
+/// `/v1/meta` feature list. `managed` tells clients that the Managed-mode
+/// endpoints (`/v1/enroll`, `/v1/auth/*`, `/v1/device/*`, ...) exist in this
+/// build.
+fn meta_features(base: &[&str]) -> Vec<String> {
+    let mut features: Vec<String> = base.iter().map(|f| f.to_string()).collect();
+    if cfg!(feature = "managed") {
+        features.push("managed".into());
+    }
+    features
 }
 
 pub(crate) fn idle_node_summary(daemon_version: &str) -> NodeSummary {
@@ -661,7 +665,7 @@ pub(crate) fn idle_meta(daemon_version: &str, peer: &PeerIdentity) -> MetaInfo {
         api_version: API_VERSION,
         daemon_version: daemon_version.to_string(),
         mode: NodeModeApi::Idle,
-        features: vec!["node".into(), "events".into()],
+        features: meta_features(&["node", "events"]),
         permissions: peer
             .capabilities()
             .into_iter()
@@ -1450,6 +1454,21 @@ mod lookup_status_tests {
         assert_eq!(
             status.service_errors["pkarr"], 2,
             "the failing service errors on both lookups"
+        );
+    }
+}
+
+#[cfg(test)]
+mod meta_tests {
+    use super::meta_features;
+
+    #[test]
+    fn meta_advertises_managed_only_in_managed_builds() {
+        let features = meta_features(&["node", "events"]);
+        assert_eq!(&features[..2], ["node", "events"]);
+        assert_eq!(
+            features.iter().any(|f| f == "managed"),
+            cfg!(feature = "managed")
         );
     }
 }
