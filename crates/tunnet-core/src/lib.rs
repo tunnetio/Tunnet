@@ -43,8 +43,8 @@ pub use cloud_relay_meter::CloudRelayMeter;
 pub use effective_config::{EffectiveAgentConfigState, EffectiveConfigStore};
 pub use secret_store::{
     AgentSecrets, NetworkSecrets, PlatformSealer, SealError, SealErrorKind, SealPolicy, SealTier,
-    clear_platform_sealer, load_agent, load_relay_auth, persist_agent, set_platform_sealer,
-    store_relay_auth,
+    check_seal, clear_platform_sealer, load_agent, load_relay_auth, persist_agent,
+    set_platform_sealer, store_relay_auth,
 };
 
 pub use acl::{AclEngine, SelfIdentity};

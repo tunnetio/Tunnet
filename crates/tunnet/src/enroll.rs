@@ -48,6 +48,10 @@ pub struct EnrollResult {
 pub async fn enroll(cfg: EnrollConfig) -> Result<EnrollResult> {
     let paths = StatePaths::resolve(cfg.state_dir.as_deref());
     paths.ensure().map_err(Error::from_anyhow)?;
+    // Registering first would leave the control plane with an endpoint whose
+    // identity never reaches disk.
+    let policy = tunnet_core::SealPolicy::from_env_and_flag(false);
+    tunnet_core::check_seal(policy).map_err(Error::enrollment)?;
 
     let identity = AgentIdentity::generate();
     let hostname = cfg
@@ -148,7 +152,6 @@ pub async fn enroll(cfg: EnrollConfig) -> Result<EnrollResult> {
         dashboard_url: None,
         local_ui: Default::default(),
     });
-    let policy = tunnet_core::SealPolicy::from_env_and_flag(false);
     tunnet_core::persist_agent(&paths, &identity, persisted, policy).map_err(Error::enrollment)?;
     tunnet_core::state::save_snapshot_cache(&paths, &resp.snapshot).map_err(Error::enrollment)?;
 
