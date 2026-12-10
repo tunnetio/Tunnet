@@ -239,11 +239,50 @@ impl Resolver for Ipv4PreferredDns {
 pub fn endpoint_builder(opts: &ConnectivityOptions) -> Builder {
     let builder = match &opts.relay {
         EffectiveRelayPolicy::N0 => Endpoint::builder(presets::N0),
-        EffectiveRelayPolicy::Custom(_) | EffectiveRelayPolicy::Disabled => {
-            Endpoint::builder(presets::Minimal)
+        EffectiveRelayPolicy::Custom(relays) => {
+            Endpoint::builder(presets::Minimal).address_lookup(CustomRelayLookup::new(relays))
         }
+        EffectiveRelayPolicy::Disabled => Endpoint::builder(presets::Minimal),
     };
     apply_relay_policy(builder.dns_resolver(ipv4_preferred_dns()), &opts.relay)
+}
+
+/// Address lookup for custom relays.
+///
+/// Peers are dialed by endpoint id alone. Without n0 DNS nothing maps an id to
+/// the relay the peer is homed on, so every dial failed with "No addressing
+/// information available". Offer each configured relay as a candidate: the
+/// peer is reachable through the one it is connected to, and hole punching
+/// takes over from there.
+#[derive(Debug, Clone)]
+struct CustomRelayLookup(Vec<iroh::RelayUrl>);
+
+impl CustomRelayLookup {
+    fn new(relays: &[ConnectivityRelayConfig]) -> Self {
+        Self(relays.iter().filter_map(|r| r.url.parse().ok()).collect())
+    }
+}
+
+impl iroh::address_lookup::AddressLookup for CustomRelayLookup {
+    fn resolve(
+        &self,
+        endpoint_id: iroh::EndpointId,
+    ) -> Option<
+        futures_util::stream::BoxStream<
+            'static,
+            Result<iroh::address_lookup::Item, iroh::address_lookup::Error>,
+        >,
+    > {
+        if self.0.is_empty() {
+            return None;
+        }
+        let data = iroh::address_lookup::EndpointData::new(
+            self.0.iter().cloned().map(TransportAddr::Relay).collect(),
+        );
+        let info = iroh::address_lookup::EndpointInfo::from_parts(endpoint_id, data);
+        let item = iroh::address_lookup::Item::new(info, "custom-relays", None);
+        Some(Box::pin(futures_util::stream::iter([Ok(item)])))
+    }
 }
 
 /// True when an IPv4 address belongs to a Tunnet overlay or the in-TUN resolver.
@@ -406,6 +445,33 @@ mod tests {
         let _builder = endpoint_builder(&opts);
         let map = relay_map_from_configs(opts.relay.custom_relays()).expect("parse");
         assert_eq!(map.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn custom_relay_lookup_offers_every_relay() {
+        use futures_util::StreamExt;
+        use iroh::address_lookup::AddressLookup;
+        let relay = |url: &str| ConnectivityRelayConfig {
+            url: url.into(),
+            region: None,
+            auth_token: None,
+            metering: false,
+        };
+        let lookup = CustomRelayLookup::new(&[
+            relay("https://a.example.com"),
+            relay("https://b.example.com"),
+        ]);
+        let peer = iroh::SecretKey::generate().public();
+        let item = lookup
+            .resolve(peer)
+            .expect("resolves any peer")
+            .next()
+            .await
+            .expect("one item")
+            .expect("ok");
+        assert_eq!(item.endpoint_id(), peer);
+        assert_eq!(item.endpoint_info().relay_urls().count(), 2);
+        assert!(CustomRelayLookup::new(&[]).resolve(peer).is_none());
     }
 
     #[cfg(any(feature = "direct", feature = "managed"))]
