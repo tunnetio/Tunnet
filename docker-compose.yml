@@ -51,6 +51,7 @@ services:
       TUNNET_BIND: "0.0.0.0:8080"
       TUNNET_ADMIN_BIND: "0.0.0.0:9091"
       TUNNET_SERVICE_SECRET: "${TUNNET_SERVICE_SECRET:-change-me-to-a-random-secret-at-least-32-chars}"
+      TUNNET_CA_ENCRYPTION_KEY:
       TUNNET_JSON_LOGS: "true"
     healthcheck:
       test: ["CMD", "tunnet-control", "--help"]
@@ -79,6 +80,7 @@ services:
       MANAGEMENT_URL: "http://localhost:3000"
       CONTROL_PLANE_URL: "http://control:8080"
       TUNNET_SERVICE_SECRET: "${TUNNET_SERVICE_SECRET:-change-me-to-a-random-secret-at-least-32-chars}"
+      TUNNET_CA_ENCRYPTION_KEY:
     healthcheck:
       test:
         [

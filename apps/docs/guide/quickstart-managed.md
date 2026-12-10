@@ -18,7 +18,10 @@ MANAGEMENT_URL=http://localhost:3000
 CONTROL_PLANE_URL=http://127.0.0.1:8080
 TUNNET_ALLOW_PRIVATE_CONTROL_ENDPOINTS=1
 TUNNET_SERVICE_SECRET=a-long-random-string-at-least-32-characters
+TUNNET_CA_ENCRYPTION_KEY=<output of openssl rand -hex 32>
 ```
+
+Make it private (`chmod 600 .env`) and back `TUNNET_CA_ENCRYPTION_KEY` up with the database: a new key can't read the Serve CA keys already stored, so never generate one for an existing database. See [Docker](/self-hosting/docker).
 
 ## 2. Start the stack
 

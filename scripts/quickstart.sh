@@ -20,13 +20,21 @@ if [ ! -f .env ]; then
     echo -e "${CYAN}→ Generating .env with random secrets...${NC}"
     SERVICE_SECRET=$(openssl rand -hex 32)
     AUTH_SECRET=$(openssl rand -hex 32)
-    cat > .env <<EOF
+    CA_KEY=$(openssl rand -hex 32)
+    # Owner-only: the file holds long-lived keys.
+    (umask 077 && cat > .env) <<EOF
 TUNNET_SERVICE_SECRET=${SERVICE_SECRET}
 BETTER_AUTH_SECRET=${AUTH_SECRET}
+TUNNET_CA_ENCRYPTION_KEY=${CA_KEY}
 EOF
     echo -e "${GREEN}  .env created${NC}"
 else
     echo -e "${GREEN}  .env already exists, skipping${NC}"
+    # Never edited here: a changed key makes stored Serve CA keys unreadable.
+    if [ -z "${TUNNET_CA_ENCRYPTION_KEY:-}" ] && ! grep -Eq '^[[:space:]]*(export[[:space:]]+)?TUNNET_CA_ENCRYPTION_KEY[[:space:]]*=[[:space:]]*["'"'"']?[^"'"'"'[:space:]#]' .env; then
+        echo -e "${RED}  .env has no TUNNET_CA_ENCRYPTION_KEY: HTTPS Serves can't be created and no Serves are restored when agents reconnect.${NC}"
+        echo -e "${RED}  Restoring a database? Add its original key. Otherwise add a new one (openssl rand -hex 32), and keep .env private (chmod 600 .env).${NC}"
+    fi
 fi
 
 echo -e "\n${CYAN}→ Building containers (first run takes ~5 min)...${NC}"
