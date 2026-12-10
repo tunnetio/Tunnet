@@ -154,22 +154,60 @@ mod windows_dpapi {
 mod macos_keychain {
     use super::*;
     use anyhow::Context;
+    use security_framework::os::macos::keychain::SecKeychain;
     use security_framework::passwords::{
         delete_generic_password, get_generic_password, set_generic_password,
     };
 
     const SERVICE: &str = "com.tunnet.agent";
     const ACCOUNT: &str = "state-dek";
+    const SYSTEM_KEYCHAIN: &str = "/Library/Keychains/System.keychain";
+
+    /// The keychain root processes must share.
+    ///
+    /// The launchd daemon resolves the default keychain to the System
+    /// keychain, but `sudo tunnet ...` keeps the caller's `HOME`, so its
+    /// default is the invoking user's login keychain. Using the default from
+    /// both sides stores the DEK where the daemon never reads it, and the
+    /// daemon fails with "failed to decrypt state.enc". Name it explicitly,
+    /// and fail rather than fall back to a keychain the daemon can't read.
+    fn root_keychain() -> anyhow::Result<Option<SecKeychain>> {
+        // SAFETY: geteuid has no preconditions.
+        if unsafe { libc::geteuid() } != 0 {
+            return Ok(None);
+        }
+        SecKeychain::open(SYSTEM_KEYCHAIN)
+            .map(Some)
+            .context("open System keychain")
+    }
 
     pub fn store(dek: &[u8]) -> anyhow::Result<()> {
+        if let Some(keychain) = root_keychain()? {
+            // Delete then add, like the default-keychain path below, so the
+            // new item gets a fresh access list for this binary.
+            if let Ok((_, item)) = keychain.find_generic_password(SERVICE, ACCOUNT) {
+                item.delete();
+            }
+            return keychain
+                .add_generic_password(SERVICE, ACCOUNT, dek)
+                .context("System keychain add_generic_password");
+        }
         let _ = delete_generic_password(SERVICE, ACCOUNT);
         set_generic_password(SERVICE, ACCOUNT, dek).context("Keychain set_generic_password")?;
         Ok(())
     }
 
     pub fn load() -> anyhow::Result<[u8; 32]> {
-        let data =
-            get_generic_password(SERVICE, ACCOUNT).context("Keychain get_generic_password")?;
+        let data = match root_keychain()? {
+            Some(keychain) => keychain
+                .find_generic_password(SERVICE, ACCOUNT)
+                .context("System keychain find_generic_password")?
+                .0
+                .to_vec(),
+            None => {
+                get_generic_password(SERVICE, ACCOUNT).context("Keychain get_generic_password")?
+            }
+        };
         if data.len() != 32 {
             bail!("Keychain DEK wrong length");
         }
@@ -179,6 +217,12 @@ mod macos_keychain {
     }
 
     pub fn delete() -> anyhow::Result<()> {
+        if let Some(keychain) = root_keychain()? {
+            if let Ok((_, item)) = keychain.find_generic_password(SERVICE, ACCOUNT) {
+                item.delete();
+            }
+            return Ok(());
+        }
         let _ = delete_generic_password(SERVICE, ACCOUNT);
         Ok(())
     }
