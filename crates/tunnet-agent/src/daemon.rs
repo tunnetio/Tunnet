@@ -48,10 +48,7 @@ pub struct RunArgs {
     pub no_encrypt_state: bool,
     /// Name this node presents to peers.
     ///
-    /// Falls back to `HOSTNAME`/`COMPUTERNAME` when unset, which is what the
-    /// CLI relies on. Embedders that cannot use the environment pass it here
-    /// instead: writing to the environment needs `std::env::set_var`, which is
-    /// unsound in an already-multi-threaded process such as an Android app.
+    /// Falls back to `HOSTNAME`/`COMPUTERNAME`, then the machine's hostname.
     #[arg(skip)]
     pub hostname: Option<String>,
 }
@@ -180,8 +177,7 @@ fn agent_config(args: RunArgs, paths: &StatePaths) -> crate::runtime::AgentConfi
     let hostname = args
         .hostname
         .filter(|h| !h.trim().is_empty())
-        .or_else(|| std::env::var("HOSTNAME").ok())
-        .or_else(|| std::env::var("COMPUTERNAME").ok());
+        .or_else(crate::runtime::default_hostname);
     crate::runtime::AgentConfig {
         state_dir: paths.root().to_path_buf(),
         hostname,

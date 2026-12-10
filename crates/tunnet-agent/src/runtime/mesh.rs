@@ -87,8 +87,7 @@ pub(crate) async fn start_mesh(
         .hostname
         .clone()
         .filter(|h| !h.trim().is_empty())
-        .or_else(|| std::env::var("HOSTNAME").ok())
-        .or_else(|| std::env::var("COMPUTERNAME").ok())
+        .or_else(crate::runtime::default_hostname)
         .unwrap_or_else(|| "tunnet-agent".into());
 
     let is_direct = persisted.is_direct();

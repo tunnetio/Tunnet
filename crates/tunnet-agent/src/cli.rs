@@ -97,8 +97,7 @@ pub async fn run_enroll(args: EnrollArgs, state_dir: Option<&str>) -> anyhow::Re
 
     let hostname = args
         .hostname
-        .or_else(|| std::env::var("HOSTNAME").ok())
-        .or_else(|| std::env::var("COMPUTERNAME").ok())
+        .or_else(crate::runtime::default_hostname)
         .unwrap_or_else(|| "tunnet-node".into());
 
     let identity = AgentIdentity::generate();

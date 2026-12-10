@@ -149,6 +149,20 @@ pub(crate) fn has_network_state(paths: &StatePaths) -> bool {
     paths.secrets_file().is_file() && matches!(PersistedState::try_load(paths), Ok(Some(_)))
 }
 
+/// The name to present when none is configured: `HOSTNAME` or `COMPUTERNAME`
+/// when the environment sets one, otherwise the OS hostname. Background
+/// services usually have neither variable. The domain is dropped and the result
+/// sanitized, so Direct config validation accepts it. Phones may report
+/// `localhost`, which is no name at all.
+pub fn default_hostname() -> Option<String> {
+    let name = std::env::var("HOSTNAME")
+        .ok()
+        .or_else(|| std::env::var("COMPUTERNAME").ok())
+        .or_else(|| whoami::hostname().ok())?;
+    let short = name.split('.').next()?.trim();
+    (!short.is_empty() && short != "localhost").then(|| sanitize_hostname(short))
+}
+
 /// Make a device name usable as a Tunnet hostname.
 ///
 /// The agent rejects a hostname containing a space, dot, or slash, or longer
@@ -199,6 +213,10 @@ mod tests {
 
     #[test]
     fn empty_or_punctuation_only_falls_back() {
+        assert!(
+            default_hostname()
+                .is_none_or(|h| { !h.is_empty() && h.len() <= 63 && !h.contains(['.', ' ', '/']) })
+        );
         assert_eq!(sanitize_hostname(""), "tunnet-agent");
         assert_eq!(sanitize_hostname("   "), "tunnet-agent");
         assert_eq!(sanitize_hostname("..."), "tunnet-agent");

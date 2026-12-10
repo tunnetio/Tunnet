@@ -21,6 +21,25 @@ use super::invite::{InviteAdmission, InviteCode, invite_secret_hash};
 use super::membership::MembershipEntry;
 use crate::state::StatePaths;
 
+/// Finds a pending peer by endpoint id, or by hostname when exactly one pending
+/// peer has it: hostnames are chosen by the joining device and need not be
+/// unique.
+fn pending_index(pending: &[PendingJoin], key: &str) -> anyhow::Result<usize> {
+    if let Some(idx) = pending.iter().position(|p| p.endpoint_id == key) {
+        return Ok(idx);
+    }
+    let mut named = pending
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.hostname == key);
+    let (idx, _) = named.next().context("pending peer not found")?;
+    anyhow::ensure!(
+        named.next().is_none(),
+        "several pending peers are named {key}; use the endpoint id"
+    );
+    Ok(idx)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingJoin {
     pub endpoint_id: String,
@@ -223,12 +242,7 @@ impl DirectAuthority {
 
     pub async fn approve(&self, endpoint_id: &str) -> anyhow::Result<PendingJoin> {
         let mut g = self.inner.lock().await;
-        let idx = g
-            .disk
-            .pending
-            .iter()
-            .position(|p| p.endpoint_id == endpoint_id || p.hostname == endpoint_id)
-            .context("pending peer not found")?;
+        let idx = pending_index(&g.disk.pending, endpoint_id)?;
         let pending = g.disk.pending.remove(idx);
         g.disk.approved.insert(pending.endpoint_id.clone());
         persist(&g)?;
@@ -238,12 +252,7 @@ impl DirectAuthority {
 
     pub async fn deny(&self, endpoint_id: &str) -> anyhow::Result<()> {
         let mut g = self.inner.lock().await;
-        let idx = g
-            .disk
-            .pending
-            .iter()
-            .position(|p| p.endpoint_id == endpoint_id || p.hostname == endpoint_id)
-            .context("pending peer not found")?;
+        let idx = pending_index(&g.disk.pending, endpoint_id)?;
         let pending = g.disk.pending.remove(idx);
         g.disk
             .rejected
@@ -791,6 +800,27 @@ mod tests {
             .decide("kicked-peer", "h".into(), &inv.invite_secret, &snap)
             .await;
         assert!(matches!(d, JoinDecision::Denied { reason: "revoked" }));
+    }
+
+    #[tokio::test]
+    async fn approve_refuses_a_hostname_two_pending_peers_share() {
+        let (_d, auth, _) = tmp_auth();
+        let inv = issue_now(&auth, true, true).await;
+        for endpoint in ["endpoint-a", "endpoint-b"] {
+            let _ = auth
+                .decide(endpoint, "build".into(), &inv.invite_secret, &empty_snap())
+                .await;
+        }
+        assert!(auth.approve("build").await.is_err());
+        assert!(auth.deny("build").await.is_err());
+        assert_eq!(
+            auth.approve("endpoint-b").await.unwrap().endpoint_id,
+            "endpoint-b"
+        );
+        assert_eq!(
+            auth.approve("build").await.unwrap().endpoint_id,
+            "endpoint-a"
+        );
     }
 
     #[tokio::test]

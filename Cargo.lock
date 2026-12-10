@@ -10861,6 +10861,7 @@ dependencies = [
  "tunnet-service",
  "tunnet-update",
  "uuid",
+ "whoami",
  "windows-service",
  "windows-sys 0.61.2",
  "zip 9.1.3",

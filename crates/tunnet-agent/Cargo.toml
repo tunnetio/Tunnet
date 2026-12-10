@@ -12,6 +12,7 @@ required-features = ["daemon"]
 
 [dependencies]
 tunnet-common.workspace = true
+whoami.workspace = true
 tunnet-core = { path = "../tunnet-core", default-features = false, features = [
   "managed",
   "direct",
