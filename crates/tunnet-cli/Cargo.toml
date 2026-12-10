@@ -13,7 +13,7 @@ path = "src/main.rs"
 default = ["managed"]
 # Managed-mode commands: enroll, login/logout, labels, tag, machine, posture,
 # policy, upgrade-to-managed.
-managed = ["tunnet-core/managed"]
+managed = ["tunnet-core/managed", "tunnet-client/managed"]
 
 [dependencies]
 tunnet-common.workspace = true

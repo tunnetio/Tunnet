@@ -12,6 +12,12 @@ keywords = ["tunnet", "mesh", "vpn", "p2p"]
 categories = ["network-programming"]
 readme = "README.md"
 
+[features]
+default = ["managed"]
+# Wire types for the Managed-mode control plane and the Managed-only Local API
+# endpoints.
+managed = []
+
 [dependencies]
 atomic-write-file.workspace = true
 serde.workspace = true

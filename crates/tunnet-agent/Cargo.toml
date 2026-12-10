@@ -99,7 +99,7 @@ windows-sys = { version = "0.61", features = [
 default = ["daemon"]
 # Control-plane (Managed mode) integration: enrollment, cloud sync, login,
 # device commands. Without it the agent runs Direct mode only.
-managed = ["tunnet-core/managed"]
+managed = ["tunnet-core/managed", "tunnet-common/managed", "tunnet-client?/managed"]
 ssh = ["dep:russh", "dep:russh-sftp", "dep:rusqlite"]
 updater = ["dep:tunnet-update", "dep:semver", "dep:zip"]
 metrics-serve = ["dep:metrics-exporter-prometheus"]

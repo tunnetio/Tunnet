@@ -6,7 +6,7 @@ license = "AGPL-3.0-only"
 publish = false
 
 [dependencies]
-tunnet-common.workspace = true
+tunnet-common = { workspace = true, features = ["managed"] }
 tunnet-posture.workspace = true
 tunnet-audit.workspace = true
 tunnet-license.workspace = true

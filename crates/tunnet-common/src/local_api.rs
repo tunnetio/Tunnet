@@ -5,7 +5,9 @@
 //! newline-delimited IPC protocol and are consumed by the `tunnet-client` crate,
 //! the `tunnet` CLI, and future desktop integrations.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
+#[cfg(feature = "managed")]
+use std::collections::HashMap;
 use std::net::Ipv4Addr;
 
 use serde::{Deserialize, Serialize};
@@ -342,6 +344,7 @@ pub struct SshRecordingsParams {
 // Bootstrap / lifecycle request bodies
 // ---------------------------------------------------------------------------
 
+#[cfg(feature = "managed")]
 /// Enroll this machine into a Managed network via the control plane.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -407,6 +410,7 @@ pub struct NetworkLeaveRequest {
     pub name: Option<String>,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct NetworkUpgradeRequest {
@@ -422,6 +426,7 @@ pub struct ResetRequest {
     pub yes: bool,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct PostureCheckRequest {
@@ -429,6 +434,7 @@ pub struct PostureCheckRequest {
     pub definitions_json: Option<String>,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct PolicyOpRequest {
@@ -469,6 +475,7 @@ pub struct ValidateConfigRequest {
     pub contents: Option<String>,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct AuthLoginRequest {
@@ -523,12 +530,14 @@ pub struct CoreUpdateStatus {
 // Device / machine request bodies
 // ---------------------------------------------------------------------------
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct DeviceLabelRequest {
     pub labels: HashMap<String, String>,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct DeviceLabelPatchRequest {
@@ -536,24 +545,28 @@ pub struct DeviceLabelPatchRequest {
     pub labels: HashMap<String, Option<String>>,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct DeviceLabelDeleteRequest {
     pub key: String,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct DeviceTagAddRequest {
     pub tag: String,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct DeviceTagRemoveRequest {
     pub tag: String,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct DeviceExpiryRequest {
@@ -1192,6 +1205,7 @@ fn default_true() -> bool {
     true
 }
 
+#[cfg(feature = "managed")]
 fn default_enroll_wait_secs() -> u64 {
     600
 }
