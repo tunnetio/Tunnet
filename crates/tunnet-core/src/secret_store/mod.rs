@@ -223,7 +223,7 @@ pub fn load_secrets(paths: &StatePaths) -> anyhow::Result<(AgentSecrets, SealTie
     }
 
     validate_meta(&meta)?;
-    refuse_android_derived(meta.tier)?;
+    refuse_mobile_derived(meta.tier)?;
     let dek = resolve_dek(&meta)?;
     let dek = Zeroizing::new(dek);
     let cipher =
@@ -310,18 +310,18 @@ fn dek_meta(tier: SealTier, dek: &[u8]) -> anyhow::Result<SealMeta> {
     })
 }
 
-fn refuse_android_derived(tier: SealTier) -> anyhow::Result<()> {
-    if cfg!(target_os = "android") {
-        android_refuses_derived_tier(tier).map_err(anyhow::Error::new)?;
+fn refuse_mobile_derived(tier: SealTier) -> anyhow::Result<()> {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        mobile_refuses_derived_tier(tier).map_err(anyhow::Error::new)?;
     }
     Ok(())
 }
 
-fn android_refuses_derived_tier(tier: SealTier) -> Result<(), SealError> {
+fn mobile_refuses_derived_tier(tier: SealTier) -> Result<(), SealError> {
     if tier == SealTier::Derived {
         return Err(SealError::new(
             SealErrorKind::Unsupported,
-            "derived sealing is not used on Android; clear app storage and rejoin",
+            "derived sealing is not used on mobile; clear app storage and rejoin",
         ));
     }
     Ok(())
@@ -826,10 +826,10 @@ mod tests {
     }
 
     #[test]
-    fn android_does_not_open_legacy_derived_state() {
-        let err = android_refuses_derived_tier(SealTier::Derived).unwrap_err();
+    fn mobile_does_not_open_legacy_derived_state() {
+        let err = mobile_refuses_derived_tier(SealTier::Derived).unwrap_err();
         assert_eq!(err.kind, SealErrorKind::Unsupported);
-        assert!(android_refuses_derived_tier(SealTier::Keystore).is_ok());
+        assert!(mobile_refuses_derived_tier(SealTier::Keystore).is_ok());
     }
 
     #[test]
