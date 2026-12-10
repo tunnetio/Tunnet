@@ -71,6 +71,17 @@ cargo build --release
 
 Binaries land in `target/release/`. For the management API and dashboard, also run `bun install` and see [Self-Hosting](/self-hosting/).
 
+### Direct-only build
+
+Managed mode (enrollment with a control plane, `tunnet login`, device labels and tags, posture, policy) is a cargo feature that is on by default. To build `tunnetd` and `tunnet` for Direct mode only:
+
+```bash
+cargo build --release -p tunnet-agent --no-default-features --features daemon-base,host-dns
+cargo build --release -p tunnet-cli --no-default-features
+```
+
+Drop `host-dns` if the daemon should leave the host resolver configuration alone. A Direct-only daemon refuses to start on a machine that is enrolled in a Managed network; run `tunnet reset --yes` first.
+
 ## Platform notes
 
 - **Linux** - root (or `CAP_NET_ADMIN`) for the TUN interface.
