@@ -24,10 +24,9 @@ use super::dataplane::{BringDown, DataPlaneActor};
 use super::posture::{
     ApplyPostureConfig, ApplyRemoteAgentPolicy, PostureActor, PostureStatusChanged, Recheck,
 };
-use super::routes::{ApplyDesiredRoutes, ClearRoutes, RouteActor};
+use super::routes::{ClearRoutes, RouteActor};
 #[cfg(feature = "ssh")]
 use super::ssh_registry::SshRegistryActor;
-use crate::system_routes::desired_from_membership;
 
 #[derive(Clone)]
 pub struct ControlPlaneActorArgs {
@@ -39,7 +38,7 @@ pub struct ControlPlaneActorArgs {
     pub paths: StatePaths,
     /// Periodic snapshot poll interval (fallback when WS stalls).
     pub poll_secs: u64,
-    /// Late-bound by the supervisor (`SetRouteActor`); `None` until wired.
+    /// Late-bound by the supervisor (`SetDataPlaneActors`); `None` until wired.
     pub route_actor: Option<ActorRef<RouteActor>>,
     pub dataplane_actor: Option<ActorRef<DataPlaneActor>>,
     #[cfg(feature = "posture")]
@@ -294,44 +293,34 @@ impl ControlPlaneActor {
                     );
                     node.pool.reconcile().await;
                     node.tunnel_pool.reconcile().await;
-                    // Typed dispatch: routes via RouteActor (bounded ask with timeout).
-                    let desired = membership_desired(
-                        &node,
-                        &m.device_profile,
-                        m.assigned_ipv4,
-                        m.prefix,
-                        &m.subnet_routes
-                            .iter()
-                            .filter(|r| r.via_endpoint_id != self.cfg.transport.endpoint_id)
-                            .map(|r| r.cidr)
-                            .collect::<Vec<_>>(),
-                        m.device_profile.exit_node_endpoint_id.is_some(),
-                    );
+                    let remote_subnets = m
+                        .subnet_routes
+                        .iter()
+                        .filter(|r| r.via_endpoint_id != self.cfg.transport.endpoint_id)
+                        .map(|r| r.cidr)
+                        .collect::<Vec<_>>();
+                    // Saved before BringUp, which builds routes from it.
+                    if let Err(error) =
+                        tunnet_core::state::save_snapshot_cache(&self.cfg.paths, &snap)
+                    {
+                        tracing::warn!(%error, "snapshot cache write failed");
+                    }
                     let network_version = m.version;
                     let client_tx = self.client_tx.clone();
                     let policy = m.agent_policy.clone();
                     let paths = self.cfg.paths.clone();
                     let store = node.effective_config.clone();
-                    match self.cfg.route_actor.clone() {
-                        Some(route_actor) => {
-                            if let Ok(res) = tokio::time::timeout(
-                                Duration::from_secs(15),
-                                route_actor.ask(ApplyDesiredRoutes {
-                                    desired,
-                                    version: crate::actors::ControlVersion::Snapshot(
-                                        network_version,
-                                    ),
-                                }),
-                            )
-                            .await
-                                && let Err(e) = res
-                            {
-                                tracing::warn!(error = %e, "route apply via control plane failed");
-                            }
-                        }
-                        None => {
-                            tracing::debug!("route actor not wired yet; skipping route apply");
-                        }
+                    // Routes go through the data plane, which owns the device
+                    // and the underlay escape hosts (#72). `tell`: control
+                    // doesn't wait behind a data plane busy bringing up.
+                    if let Some(dataplane_actor) = &self.cfg.dataplane_actor {
+                        let _ = dataplane_actor
+                            .tell(super::dataplane::ApplyMembershipRoutes {
+                                remote_subnets,
+                                profile: m.device_profile.clone(),
+                                version: network_version,
+                            })
+                            .await;
                     }
                     let posture_forwarded = {
                         #[cfg(feature = "posture")]
@@ -374,7 +363,6 @@ impl ControlPlaneActor {
                     if let Some(dataplane_actor) = &self.cfg.dataplane_actor {
                         let _ = dataplane_actor.ask(super::dataplane::BringUp).await;
                     }
-                    tunnet_core::state::save_snapshot_cache(&self.cfg.paths, &snap).ok();
                     tracing::info!(
                         v = m.version,
                         peers = m.ipv4_peers.len(),
@@ -804,28 +792,6 @@ impl ControlPlaneActor {
     }
 }
 
-fn membership_desired(
-    node: &CoreNode,
-    profile: &tunnet_common::DeviceProfile,
-    assigned: std::net::Ipv4Addr,
-    prefix: u8,
-    remote_subnets: &[ipnet::Ipv4Net],
-    has_exit: bool,
-) -> crate::system_routes::DesiredRoutes {
-    // ifname resolved fromControlPlaneActor cfg at call site; use tunnet0 default here
-    // and let RouteActor resolve the real index via DesiredRoutes.tun_if_index.
-    let _ = node;
-    desired_from_membership(
-        "tunnet0",
-        profile,
-        assigned,
-        prefix,
-        remote_subnets,
-        has_exit,
-        &[],
-    )
-}
-
 // ---------------------------------------------------------------------------
 // Messages
 // ---------------------------------------------------------------------------
@@ -959,23 +925,19 @@ impl Message<ForwardClientMsg> for ControlPlaneActor {
     }
 }
 
-/// Late-bind the route actor (filled by the supervisor after the dataplane
-/// tree starts; `ActorRef`s stay valid across supervised restarts).
-pub struct SetRouteActor(pub Option<ActorRef<RouteActor>>);
+/// Late-bind the route and data plane actors (filled by the supervisor after
+/// the dataplane tree starts; `ActorRef`s stay valid across supervised
+/// restarts). One message, so no snapshot or removal sees only one of them.
+pub struct SetDataPlaneActors(
+    pub Option<ActorRef<RouteActor>>,
+    pub Option<ActorRef<DataPlaneActor>>,
+);
 
-impl Message<SetRouteActor> for ControlPlaneActor {
+impl Message<SetDataPlaneActors> for ControlPlaneActor {
     type Reply = ();
-    async fn handle(&mut self, msg: SetRouteActor, _ctx: &mut Context<Self, Self::Reply>) {
+    async fn handle(&mut self, msg: SetDataPlaneActors, _ctx: &mut Context<Self, Self::Reply>) {
         self.cfg.route_actor = msg.0;
-    }
-}
-
-pub struct SetDataPlaneActor(pub Option<ActorRef<DataPlaneActor>>);
-
-impl Message<SetDataPlaneActor> for ControlPlaneActor {
-    type Reply = ();
-    async fn handle(&mut self, msg: SetDataPlaneActor, _ctx: &mut Context<Self, Self::Reply>) {
-        self.cfg.dataplane_actor = msg.0;
+        self.cfg.dataplane_actor = msg.1;
     }
 }
 
