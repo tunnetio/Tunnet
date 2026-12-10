@@ -88,6 +88,10 @@ hyper-util = { workspace = true, optional = true }
 tower = { workspace = true, optional = true }
 http-body-util = { workspace = true, optional = true }
 
+[[test]]
+name = "direct_join_iroh"
+required-features = ["direct"]
+
 [dev-dependencies]
 tempfile = "3"
 rstest.workspace = true

@@ -158,6 +158,17 @@ jobs:
       - name: Clippy (SDK direct)
         run: cargo clippy -p tunnet --no-default-features --features direct -- -D warnings
 
+      - name: Clippy (P2P-only, without managed)
+        run: |
+          cargo clippy -p tunnet-common -p tunnet-client --no-default-features --all-targets -- -D warnings
+          cargo clippy -p tunnet-core --no-default-features \
+            --features direct,send,serve,tunnel,dns,recording,local_api \
+            --all-targets -- -D warnings
+          cargo clippy -p tunnet-agent --no-default-features --features daemon-base,host-dns \
+            --all-targets -- -D warnings
+          cargo clippy -p tunnet-cli --no-default-features --all-targets -- -D warnings
+          cargo clippy -p tunnet-mobile --no-default-features --all-targets -- -D warnings
+
       - name: Add Android Rust targets
         run: rustup target add aarch64-linux-android x86_64-linux-android
 
@@ -193,6 +204,10 @@ jobs:
           cargo ndk -t x86_64 --platform "${ANDROID_MIN_SDK}" clippy \
             -p tunnet-mobile \
             -p tunnet-agent \
+            -- -D warnings
+          cargo ndk -t arm64-v8a --platform "${ANDROID_MIN_SDK}" clippy \
+            -p tunnet-mobile \
+            --no-default-features \
             -- -D warnings
 
   android:
@@ -314,6 +329,16 @@ jobs:
 
       - name: Run workspace doctests
         run: cargo test --workspace --exclude tunnet-desktop --all-features --doc
+
+      - name: Run P2P-only tests (without managed)
+        run: >
+          cargo nextest run
+          -p tunnet-common -p tunnet-client -p tunnet-core -p tunnet-agent -p tunnet-cli
+          --no-default-features
+          --features tunnet-core/direct,tunnet-core/send,tunnet-core/serve,tunnet-core/tunnel,tunnet-core/dns,tunnet-core/recording,tunnet-core/local_api,tunnet-agent/daemon-base,tunnet-agent/host-dns
+
+      - name: Run P2P-only mobile tests (without managed)
+        run: cargo nextest run -p tunnet-mobile --no-default-features
 
   CI:
     name: CI
