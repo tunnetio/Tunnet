@@ -102,6 +102,19 @@ pub(crate) fn android_vpn_capture_routes(peer_cidrs: &[ipnet::Ipv4Net]) -> Vec<i
     out
 }
 
+/// Name to request for the TUN device.
+///
+/// macOS only accepts `utun<N>`, so any other name (the default is
+/// `tunnet0`) lets the kernel pick a free `utun` unit instead; callers read
+/// the assigned name back from the device.
+#[cfg(not(target_os = "android"))]
+fn tun_name(ifname: &str) -> Option<&str> {
+    if cfg!(target_os = "macos") && !ifname.starts_with("utun") {
+        return None;
+    }
+    Some(ifname)
+}
+
 /// `routes` is unused here: desktop platforms install peer routes into the
 /// kernel routing table separately, rather than declaring them on the device.
 #[cfg(not(target_os = "android"))]
@@ -116,10 +129,10 @@ pub fn build_tun_multi(
         .first()
         .copied()
         .context("at least one local address required")?;
-    let builder = DeviceBuilder::new()
-        .name(ifname)
-        .ipv4(first, prefix, None)
-        .mtu(mtu);
+    let mut builder = DeviceBuilder::new().ipv4(first, prefix, None).mtu(mtu);
+    if let Some(name) = tun_name(ifname) {
+        builder = builder.name(name);
+    }
     #[cfg(windows)]
     let builder = {
         let path = crate::wintun::materialize()?;
@@ -489,5 +502,21 @@ mod android_vpn_route_tests {
         let routes = android_vpn_capture_routes(&[default, overlay]);
         assert!(!routes.iter().any(|r| r.prefix_len() == 0));
         assert!(routes.contains(&overlay));
+    }
+}
+
+#[cfg(all(test, not(target_os = "android")))]
+mod tun_name_tests {
+    use super::tun_name;
+
+    #[test]
+    fn requested_name_is_kept_unless_macos_rejects_it() {
+        assert_eq!(tun_name("utun7"), Some("utun7"));
+        let expected = if cfg!(target_os = "macos") {
+            None
+        } else {
+            Some("tunnet0")
+        };
+        assert_eq!(tun_name("tunnet0"), expected);
     }
 }
