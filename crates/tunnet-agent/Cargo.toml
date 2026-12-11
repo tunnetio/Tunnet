@@ -66,6 +66,8 @@ metrics-exporter-prometheus = { workspace = true, optional = true }
 osdns = { workspace = true, optional = true }
 semver = { workspace = true, optional = true }
 zip = { workspace = true, optional = true }
+tar = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
 russh = { workspace = true, optional = true }
 russh-sftp = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true }
@@ -99,7 +101,7 @@ windows-sys = { version = "0.61", features = [
 [features]
 default = ["daemon"]
 ssh = ["dep:russh", "dep:russh-sftp", "dep:rusqlite"]
-updater = ["dep:tunnet-update", "dep:semver", "dep:zip"]
+updater = ["dep:tunnet-update", "dep:semver", "dep:zip", "dep:tar", "dep:flate2"]
 metrics-serve = ["dep:metrics-exporter-prometheus"]
 host-dns = ["dep:osdns"]
 posture = ["dep:tunnet-posture"]

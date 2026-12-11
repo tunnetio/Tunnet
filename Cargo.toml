@@ -173,6 +173,8 @@ os_info = "3"
 whoami = "2"
 rusqlite = { version = "0.39", features = ["bundled"] }
 zip = "9.0.5"
+tar = "0.4.46"
+flate2 = "1.1.10"
 sigstore-verify = { version = "0.13.0", default-features = false, features = [
   "rustls",
   "tuf",
