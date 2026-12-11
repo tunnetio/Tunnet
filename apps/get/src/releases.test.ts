@@ -87,16 +87,66 @@ describe("release family selection", () => {
     const fetcher: GitHubReleaseFetcher = async (url) => {
       requests.push(url);
       return url.includes("page=2")
-        ? Response.json([core("2.0.0")])
-        : Response.json([core("1.0.0")], {
+        ? Response.json([desktop("2.0.0")])
+        : Response.json([desktop("1.0.0")], {
             headers: {
               Link: '<https://api.github.com/repos/tunnetio/Tunnet/releases?per_page=100&page=2>; rel="next"',
             },
           });
     };
-    expect((await discoverLatestRelease("core", fetcher))?.tag).toBe("v2.0.0");
-    expect(requests).toHaveLength(2);
-    expect(requests[0]).toEndWith("/releases?per_page=100");
+    expect((await discoverLatestRelease("desktop", fetcher))?.tag).toBe(
+      "desktop-v2.0.0",
+    );
+    expect(requests).toEqual([
+      "https://api.github.com/repos/tunnetio/Tunnet/releases?per_page=100",
+      "https://api.github.com/repos/tunnetio/Tunnet/releases?per_page=100&page=2",
+    ]);
+  });
+
+  function byRepository(
+    releases: Record<string, GitHubRelease[]>,
+  ): GitHubReleaseFetcher {
+    return async (url) => {
+      const repository = new URL(url).pathname.split("/").slice(2, 4).join("/");
+      return Response.json(releases[repository] ?? []);
+    };
+  }
+
+  test("core reads tunnetio/core and the pre-move tunnetio/Tunnet releases", async () => {
+    const fetcher = byRepository({
+      "tunnetio/Tunnet": [core("0.9.2"), desktop("0.2.1")],
+      "tunnetio/core": [],
+    });
+    expect(
+      (await discoverLatestRelease("core", fetcher))?.assets["install.sh"],
+    ).toBe("https://downloads.example.test/v0.9.2/install.sh");
+    const moved = byRepository({
+      "tunnetio/Tunnet": [core("0.9.2"), desktop("0.2.1")],
+      "tunnetio/core": [core("0.10.0")],
+    });
+    expect((await discoverLatestRelease("core", moved))?.tag).toBe("v0.10.0");
+  });
+
+  test("desktop ignores tunnetio/core", async () => {
+    const requests: string[] = [];
+    const fetcher: GitHubReleaseFetcher = async (url) => {
+      requests.push(url);
+      return Response.json([desktop("0.2.1")]);
+    };
+    expect((await discoverLatestRelease("desktop", fetcher))?.tag).toBe(
+      "desktop-v0.2.1",
+    );
+    expect(requests.every((url) => url.includes("/tunnetio/Tunnet/"))).toBe(
+      true,
+    );
+  });
+
+  test("a failing repository fails the lookup instead of serving an older release", async () => {
+    const fetcher: GitHubReleaseFetcher = async (url) =>
+      url.includes("/tunnetio/core/")
+        ? new Response("rate limited", { status: 403 })
+        : Response.json([core("0.9.2")]);
+    expect(await discoverLatestRelease("core", fetcher)).toBeUndefined();
   });
 });
 
