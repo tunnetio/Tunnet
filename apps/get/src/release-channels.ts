@@ -1,4 +1,4 @@
-const GITHUB_RELEASES = "https://api.github.com/repos/tunnetio/Tunnet/releases";
+const GITHUB_API = "https://api.github.com/repos";
 const CACHE_TTL_SECONDS = 300;
 
 export type ReleaseChannel = "core" | "desktop";
@@ -22,12 +22,16 @@ export type GitHubReleaseFetcher = (
   init: RequestInit,
 ) => Promise<Response>;
 
+// Core moved to tunnetio/core; its releases before the move are in tunnetio/Tunnet.
+// The highest version across a channel's repositories wins.
 const CHANNELS = {
   core: {
+    repositories: ["tunnetio/core", "tunnetio/Tunnet"],
     tag: /^v(\d+)\.(\d+)\.(\d+)$/,
     requiredAssets: ["core-manifest.json", "install.sh", "install.ps1"],
   },
   desktop: {
+    repositories: ["tunnetio/Tunnet"],
     tag: /^desktop-v(\d+)\.(\d+)\.(\d+)$/,
     requiredAssets: ["latest.json"],
   },
@@ -93,7 +97,21 @@ export async function discoverLatestRelease(
   fetchPage: GitHubReleaseFetcher = (url, init) => fetch(url, init),
 ): Promise<ResolvedRelease | undefined> {
   const releases: GitHubRelease[] = [];
-  let url: string | undefined = `${GITHUB_RELEASES}?per_page=100`;
+  for (const repository of CHANNELS[channel].repositories) {
+    const page = await listReleases(repository, fetchPage);
+    if (!page) return undefined;
+    releases.push(...page);
+  }
+  return selectLatestRelease(releases, channel);
+}
+
+async function listReleases(
+  repository: string,
+  fetchPage: GitHubReleaseFetcher,
+): Promise<GitHubRelease[] | undefined> {
+  const releases: GitHubRelease[] = [];
+  let url: string | undefined =
+    `${GITHUB_API}/${repository}/releases?per_page=100`;
   while (url) {
     const response = await fetchPage(url, {
       headers: {
@@ -108,7 +126,7 @@ export async function discoverLatestRelease(
     releases.push(...(page as GitHubRelease[]));
     url = nextPage(response);
   }
-  return selectLatestRelease(releases, channel);
+  return releases;
 }
 
 function releaseCache(): Cache | undefined {
