@@ -51,6 +51,22 @@ impl ReleaseRepository {
     }
 }
 
+/// Container format of a Core release asset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveFormat {
+    Zip,
+    TarGz,
+}
+
+impl ArchiveFormat {
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Zip => "zip",
+            Self::TarGz => "tar.gz",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CoreArtifact {
     pub platform: String,
@@ -59,6 +75,17 @@ pub struct CoreArtifact {
     pub environment: Option<String>,
     pub url: String,
     pub sha256: String,
+}
+
+impl CoreArtifact {
+    /// Windows assets are zip archives, the others gzipped tarballs.
+    pub fn archive_format(&self) -> ArchiveFormat {
+        if self.platform == "windows" {
+            ArchiveFormat::Zip
+        } else {
+            ArchiveFormat::TarGz
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -189,11 +216,7 @@ fn validate_artifact_url(
 ) -> anyhow::Result<ReleaseRepository> {
     let version = manifest.version.trim_start_matches('v');
     let target = artifact_target(artifact)?;
-    let extension = if artifact.platform == "windows" {
-        "zip"
-    } else {
-        "tar.gz"
-    };
+    let extension = artifact.archive_format().extension();
     ReleaseRepository::ALL
         .into_iter()
         .find(|repository| artifact.url == repository.artifact_url(version, &target, extension))

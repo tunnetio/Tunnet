@@ -145,6 +145,8 @@ os_info = "3"
 whoami = "2"
 rusqlite = { version = "0.39", features = ["bundled"] }
 zip = "8.6.0"
+tar = "0.4.46"
+flate2 = "1.1.10"
 sigstore-verify = { version = "0.11.0", default-features = false, features = ["rustls", "tuf"] }
 
 # napi-rs
