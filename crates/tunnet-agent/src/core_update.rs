@@ -6,7 +6,7 @@ use futures_util::StreamExt;
 use tokio::io::AsyncWriteExt;
 use tunnet_common::local_api::{CoreUpdatePhase, CoreUpdateStatus, LocalEvent};
 use tunnet_core::StatePaths;
-use tunnet_update::CoreManifest;
+use tunnet_update::{ArchiveFormat, CoreManifest};
 
 pub struct CoreUpdater {
     paths: StatePaths,
@@ -137,7 +137,8 @@ impl CoreUpdater {
             .await?
             .error_for_status()?;
         let total = response.content_length();
-        let archive = stage.join("core.zip");
+        let format = artifact.archive_format();
+        let archive = stage.join(format!("core.{}", format.extension()));
         let mut file = tokio::fs::File::create(&archive).await?;
         let mut stream = response.bytes_stream();
         let mut downloaded = 0;
@@ -156,8 +157,7 @@ impl CoreUpdater {
         tunnet_update::verify_artifact(&archive, &manifest, &artifact, "tunnetd").await?;
         let payload = stage.join("payload");
         std::fs::create_dir_all(&payload)?;
-        zip::ZipArchive::new(std::fs::File::open(&archive)?)?
-            .extract_unwrapped_root_dir(&payload, zip::read::root_dir_common_filter)?;
+        extract_archive(format, &archive, &payload)?;
         let root = payload_root(&payload)?;
         for name in unit_names() {
             ensure!(root.join(name).is_file(), "Core archive is missing {name}");
@@ -365,6 +365,20 @@ fn restore_previous_unit(previous: &Path, install: &Path) -> anyhow::Result<()> 
     Ok(())
 }
 
+/// Unpacks `archive` into `dest`. A single top-level directory is kept for
+/// tarballs and stripped for zips; `payload_root` accepts both layouts.
+fn extract_archive(format: ArchiveFormat, archive: &Path, dest: &Path) -> anyhow::Result<()> {
+    let file = std::fs::File::open(archive)?;
+    match format {
+        ArchiveFormat::Zip => zip::ZipArchive::new(file)?
+            .extract_unwrapped_root_dir(dest, zip::read::root_dir_common_filter)
+            .context("extract Core zip archive"),
+        ArchiveFormat::TarGz => tar::Archive::new(flate2::read::GzDecoder::new(file))
+            .unpack(dest)
+            .context("extract Core tar.gz archive"),
+    }
+}
+
 fn payload_root(root: &Path) -> anyhow::Result<PathBuf> {
     if root.join(unit_names()[0]).is_file() {
         return Ok(root.into());
@@ -415,6 +429,81 @@ fn stop_service_and_wait_for_parent(parent: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write as _;
+
+    const ROOT: &str = "tunnet-headless-1.2.3-target";
+
+    fn write_tar_gz(path: &Path) {
+        let gz = flate2::write::GzEncoder::new(
+            std::fs::File::create(path).unwrap(),
+            flate2::Compression::default(),
+        );
+        let mut tar = tar::Builder::new(gz);
+        for name in unit_names() {
+            let body = format!("{name} binary");
+            let mut header = tar::Header::new_gnu();
+            header.set_size(body.len() as u64);
+            header.set_mode(0o755);
+            header.set_cksum();
+            tar.append_data(&mut header, format!("{ROOT}/{name}"), body.as_bytes())
+                .unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap();
+    }
+
+    fn write_zip(path: &Path) {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        let options = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
+        zip.add_directory(format!("{ROOT}/"), options).unwrap();
+        for name in unit_names() {
+            zip.start_file(format!("{ROOT}/{name}"), options).unwrap();
+            zip.write_all(format!("{name} binary").as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    fn assert_payload(payload: &Path) {
+        let root = payload_root(payload).unwrap();
+        for name in unit_names() {
+            let path = root.join(name);
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                format!("{name} binary")
+            );
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+                assert_eq!(mode & 0o111, 0o111, "{name} is not executable");
+            }
+        }
+    }
+
+    #[test]
+    fn extracts_both_release_archive_formats() {
+        for (format, write) in [
+            (ArchiveFormat::TarGz, write_tar_gz as fn(&Path)),
+            (ArchiveFormat::Zip, write_zip),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let archive = dir.path().join(format!("core.{}", format.extension()));
+            write(&archive);
+            let payload = dir.path().join("payload");
+            std::fs::create_dir_all(&payload).unwrap();
+            extract_archive(format, &archive, &payload).unwrap();
+            assert_payload(&payload);
+        }
+    }
+
+    #[test]
+    fn rejects_archive_in_the_wrong_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("core.tar.gz");
+        write_tar_gz(&archive);
+        let payload = dir.path().join("payload");
+        std::fs::create_dir_all(&payload).unwrap();
+        assert!(extract_archive(ArchiveFormat::Zip, &archive, &payload).is_err());
+    }
 
     #[test]
     fn upgrade_policy_never_allows_downgrades() {
