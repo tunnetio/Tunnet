@@ -46,6 +46,8 @@ reqwest.workspace = true
 rustls.workspace = true
 semver.workspace = true
 zip.workspace = true
+tar.workspace = true
+flate2.workspace = true
 
 iroh.workspace = true
 iroh-gossip.workspace = true

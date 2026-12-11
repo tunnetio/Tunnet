@@ -24,7 +24,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.9.1"
+version = "0.9.2"
 edition = "2024"
 rust-version = "1.97"
 license = "MPL-2.0"
@@ -145,6 +145,8 @@ os_info = "3"
 whoami = "2"
 rusqlite = { version = "0.39", features = ["bundled"] }
 zip = "8.6.0"
+tar = "0.4.46"
+flate2 = "1.1.10"
 sigstore-verify = { version = "0.11.0", default-features = false, features = ["rustls", "tuf"] }
 
 # napi-rs
@@ -158,15 +160,15 @@ napi-derive = "3"
 napi-build = "2"
 
 # Local
-tunnet-common = { version = "0.9.1", path = "crates/tunnet-common" }
-tunnet-core = { version = "0.9.1", path = "crates/tunnet-core" }
-tunnet-client = { version = "0.9.1", path = "crates/tunnet-client" }
-tunnet-service = { version = "0.9.1", path = "crates/tunnet-service" }
-tunnet-update = { version = "0.9.1", path = "crates/tunnet-update" }
-tunnet-posture = { version = "0.9.1", path = "crates/tunnet-posture" }
-tunnet-policy-engine = { version = "0.9.1", path = "crates/tunnet-policy-engine" }
-tunnet-audit = { version = "0.9.1", path = "crates/tunnet-audit" }
-tunnet-license = { version = "0.9.1", path = "crates/tunnet-license" }
+tunnet-common = { version = "0.9.2", path = "crates/tunnet-common" }
+tunnet-core = { version = "0.9.2", path = "crates/tunnet-core" }
+tunnet-client = { version = "0.9.2", path = "crates/tunnet-client" }
+tunnet-service = { version = "0.9.2", path = "crates/tunnet-service" }
+tunnet-update = { version = "0.9.2", path = "crates/tunnet-update" }
+tunnet-posture = { version = "0.9.2", path = "crates/tunnet-posture" }
+tunnet-policy-engine = { version = "0.9.2", path = "crates/tunnet-policy-engine" }
+tunnet-audit = { version = "0.9.2", path = "crates/tunnet-audit" }
+tunnet-license = { version = "0.9.2", path = "crates/tunnet-license" }
 yaml_serde = "0.10.7"
 hcl-rs = "0.19"
 
