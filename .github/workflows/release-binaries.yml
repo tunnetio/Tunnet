@@ -136,14 +136,14 @@ jobs:
         if: ${{ !matrix.cross }}
         shell: bash
         run: |
-          cargo build --release --target ${{ matrix.target }} \
+          cargo build --release --locked --target ${{ matrix.target }} \
             -p tunnet-control -p tunnet-edge -p tunnet-relay
 
       - name: Build (cross)
         if: matrix.cross
         shell: bash
         run: |
-          cross build --release --target ${{ matrix.target }} \
+          cross build --release --locked --target ${{ matrix.target }} \
             -p tunnet-control -p tunnet-edge -p tunnet-relay
 
       - name: Package
