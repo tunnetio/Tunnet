@@ -33,3 +33,4 @@ bun run management:start
 | `HOST` | `127.0.0.1` | Local bind host override; Portless injects this automatically |
 | `CONTROL_PLANE_URL` | `http://localhost:8080` | Control plane URL (admin API derived on port 9091) |
 | `TUNNET_SERVICE_SECRET` | - | Internal API shared secret (must match control plane) |
+| `TUNNET_CA_ENCRYPTION_KEY` | - | Key for organization CA private keys, required for HTTPS Serves (64 hex characters, or padded standard base64; must match control plane) |
