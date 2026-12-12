@@ -3,15 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy --minify",
-    "cf-typegen": "wrangler types --env-interface CloudflareBindings"
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy"
   },
   "dependencies": {
-    "hono": "^4.13.9"
+    "hono": "^5.0.2"
   },
   "devDependencies": {
-    "@types/node": "^26.6.2",
-    "wrangler": "^4.140.0"
+    "@cloudflare/vite-plugin": "^2.0.3",
+    "@types/node": "^26.6.12",
+    "cf": "^1.1.0",
+    "vite": "^8.4.2"
   }
 }
