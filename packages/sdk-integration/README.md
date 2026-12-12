@@ -8,4 +8,4 @@ They need a running `tunnet-control`, the management API and the database. Set `
 bun run test:sdk
 ```
 
-The tests skip themselves when the environment or the services are missing. To test a new SDK release, bump `@tunnet/sdk` in `package.json`.
+The tests skip themselves when the environment or the services are missing. The native suite needs a complete `@tunnet/sdk` release with its platform binary; `TUNNET_TEST_SDK_API_ONLY=1` runs only the API enrollment tests. To test a new SDK release, bump `@tunnet/sdk` in `package.json`.

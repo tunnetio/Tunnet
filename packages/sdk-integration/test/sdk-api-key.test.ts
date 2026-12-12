@@ -30,6 +30,13 @@ if (!env) {
   );
 }
 
+// TUNNET_TEST_SDK_API_ONLY=1 runs only the API enrollment tests, for when no
+// complete @tunnet/sdk release (with its platform binary) is installed.
+const apiOnly = process.env.TUNNET_TEST_SDK_API_ONLY === "1";
+if (runTests && apiOnly) {
+  console.warn("Skipping native SDK tests: TUNNET_TEST_SDK_API_ONLY=1");
+}
+
 describe.skipIf(!runTests)("SDK API key enrollment", () => {
   let testEnv: TestEnv;
   let negativeKeys: NegativeTestKeys;
@@ -150,7 +157,7 @@ describe.skipIf(!runTests)("SDK API key enrollment", () => {
   });
 });
 
-describe.skipIf(!runTests)("Tunnet SDK native", () => {
+describe.skipIf(!runTests || apiOnly)("Tunnet SDK native", () => {
   let testEnv: TestEnv;
   let sdk: typeof import("@tunnet/sdk") | null = null;
   let ipPrefix: string;
@@ -166,7 +173,7 @@ describe.skipIf(!runTests)("Tunnet SDK native", () => {
       sdk = await import("@tunnet/sdk");
     } catch (error) {
       throw new Error(
-        `Failed to load @tunnet/sdk. Run: bun install\n${String(error)}`,
+        `Failed to load @tunnet/sdk. Install a complete release, or set TUNNET_TEST_SDK_API_ONLY=1 to run only the API tests.\n${String(error)}`,
       );
     }
   });
