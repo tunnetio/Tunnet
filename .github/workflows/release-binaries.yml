@@ -62,7 +62,7 @@ jobs:
           tag="${{ steps.resolve.outputs.tag }}"
           tag="${tag#v}"
           if ! echo "$tag" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::Core release tags must match vX.Y.Z"
+            echo "::error::Release tags must match vX.Y.Z"
             exit 1
           fi
           cargo_version=$(grep '^version' Cargo.toml | head -1 | sed 's/.*"\(.*\)"/\1/')
@@ -136,15 +136,15 @@ jobs:
         if: ${{ !matrix.cross }}
         shell: bash
         run: |
-          cargo build --release --target ${{ matrix.target }} \
-            -p tunnet-agent -p tunnet-cli -p tunnet-control -p tunnet-edge -p tunnet-relay
+          cargo build --release --locked --target ${{ matrix.target }} \
+            -p tunnet-control -p tunnet-edge -p tunnet-relay
 
       - name: Build (cross)
         if: matrix.cross
         shell: bash
         run: |
-          cross build --release --target ${{ matrix.target }} \
-            -p tunnet-agent -p tunnet-cli -p tunnet-control -p tunnet-edge -p tunnet-relay
+          cross build --release --locked --target ${{ matrix.target }} \
+            -p tunnet-control -p tunnet-edge -p tunnet-relay
 
       - name: Package
         id: package
@@ -184,9 +184,7 @@ jobs:
           }
 
           assets=()
-          package_variant tunnet-headless tunnet tunnetd
           package_variant tunnet-server tunnet-control tunnet-edge tunnet-relay
-          package_variant tunnet tunnet tunnetd
 
           checksums=()
           for asset in "${assets[@]}"; do
@@ -211,92 +209,12 @@ jobs:
         with:
           name: binaries-${{ matrix.target }}
           path: |
-            tunnet-headless-${{ needs.validate.outputs.version }}-${{ matrix.target }}.*
             tunnet-server-${{ needs.validate.outputs.version }}-${{ matrix.target }}.*
-            tunnet-${{ needs.validate.outputs.version }}-${{ matrix.target }}.*
-          if-no-files-found: error
-
-  package-installers:
-    name: Package install scripts
-    needs: [validate]
-    runs-on: [ubuntu-latest]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.validate.outputs.tag }}
-
-      - name: Stage installers
-        shell: bash
-        run: |
-          cp scripts/install.sh scripts/install.ps1 .
-          sha256sum install.sh > install.sh.sha256
-          sha256sum install.ps1 > install.ps1.sha256
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: installers
-          path: |
-            install.sh
-            install.ps1
-            install.sh.sha256
-            install.ps1.sha256
-          if-no-files-found: error
-
-  generate-release-metadata:
-    name: Generate Core release metadata
-    needs: [validate, build-binaries, package-installers]
-    runs-on: [ubuntu-latest]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.validate.outputs.tag }}
-
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: binaries-*
-          path: artifacts
-          merge-multiple: true
-
-      - name: Generate immutable Core manifest once
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="${{ needs.validate.outputs.version }}"
-          artifacts_json="$(python - "$version" <<'PY'
-          import glob, hashlib, json, os, sys
-          version = sys.argv[1]
-          prefix = f"tunnet-headless-{version}-"
-          items = []
-          for path in sorted(glob.glob(f"artifacts/{prefix}*.tar.gz") + glob.glob(f"artifacts/{prefix}*.zip")):
-              name = os.path.basename(path)
-              target = name[len(prefix):].removesuffix(".tar.gz").removesuffix(".zip")
-              items.append({"target": target, "sha256": hashlib.sha256(open(path, "rb").read()).hexdigest()})
-          if not items: raise SystemExit("no Core archives found")
-          print(json.dumps(items, separators=(",", ":")))
-          PY
-          )"
-          api_version="$(sed -n 's/^pub const API_VERSION: u32 = \([0-9][0-9]*\);/\1/p' crates/tunnet-common/src/local_api.rs)"
-          node scripts/generate-daemon-manifest.mjs "$version" "$api_version" "$artifacts_json" "${{ github.repository }}" > core-manifest.json
-          sha256sum core-manifest.json > core-manifest.json.sha256
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: core-release-metadata
-          path: |
-            core-manifest.json
-            core-manifest.json.sha256
           if-no-files-found: error
 
   github-release:
     name: GitHub Release
-    needs:
-      [
-        validate,
-        build-binaries,
-        package-installers,
-        generate-release-metadata,
-        attest,
-      ]
+    needs: [validate, build-binaries, attest]
     if: needs.validate.outputs.dry-run != 'true'
     runs-on: [ubuntu-latest]
     steps:
@@ -311,37 +229,13 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: installers
-          path: artifacts
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: core-release-metadata
-          path: artifacts
-
       - name: Generate release notes
         shell: bash
         run: |
-          version="${{ needs.validate.outputs.version }}"
-          repo="${{ github.repository }}"
           {
-            echo "## Installation"
+            echo "Server binaries: \`tunnet-control\`, \`tunnet-edge\` and \`tunnet-relay\`."
             echo ""
-            echo "[https://get.tunnet.io](https://get.tunnet.io) detects the platform in a browser and resolves the latest published Core release."
-            echo ""
-            echo "### Linux / macOS (headless agent)"
-            echo ""
-            echo '```bash'
-            echo "curl -fsSL https://get.tunnet.io | sh"
-            echo '```'
-            echo ""
-            echo "### Windows (PowerShell as Administrator)"
-            echo ""
-            echo '```powershell'
-            echo "irm https://get.tunnet.io | iex"
-            echo '```'
+            echo "The Tunnet Core agent and CLI (\`tunnet\`, \`tunnetd\`) are released from [tunnetio/core](https://github.com/tunnetio/core/releases) and installed with \`curl -fsSL https://get.tunnet.io | sh\`."
             echo ""
           } > release-notes.md
 
@@ -357,15 +251,10 @@ jobs:
             artifacts/*.tar.gz
             artifacts/*.zip
             artifacts/*.sha256
-            artifacts/install.sh
-            artifacts/install.ps1
-            artifacts/core-manifest.json
-            artifacts/core-manifest.json.sha256
 
   attest:
-    name: Attest Core release assets
-    needs:
-      [validate, build-binaries, package-installers, generate-release-metadata]
+    name: Attest release assets
+    needs: [validate, build-binaries]
     if: needs.validate.outputs.dry-run != 'true'
     runs-on: [ubuntu-latest]
     steps:
@@ -374,16 +263,6 @@ jobs:
           pattern: binaries-*
           path: artifacts
           merge-multiple: true
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: installers
-          path: artifacts
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: core-release-metadata
-          path: artifacts
 
       - uses: actions/attest@v4
         with:

@@ -5,5 +5,3 @@ plugins:
     out: src/generated
     opt:
       - target=ts
-inputs:
-  - directory: ../../proto

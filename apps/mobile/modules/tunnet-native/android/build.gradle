@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
@@ -23,7 +24,7 @@ expoModule {
 
 abstract class CargoNdkBuild extends DefaultTask {
   @Input abstract Property<String> getCargoExecutable()
-  @Input abstract Property<String> getCrate()
+  @Input abstract Property<String> getManifestPath()
   @Input abstract Property<Boolean> getCargoRelease()
   @Input abstract Property<Integer> getPlatform()
   @Input abstract Property<String> getNdkHome()
@@ -75,13 +76,15 @@ abstract class CargoNdkBuild extends DefaultTask {
 
     def command = [cargoExecutable.get(), 'ndk', '--platform', platform.get().toString(), '-o', output.absolutePath]
     abis.get().each { abi -> command += ['-t', abi] }
-    command += ['build', '-p', crate.get()]
+    command += ['build', '--manifest-path', manifestPath.get(), '--locked']
     if (cargoRelease.get()) command += '--release'
 
     def processBuilder = new ProcessBuilder(command)
       .directory(repoRoot.get().asFile)
       .redirectErrorStream(true)
     processBuilder.environment().put('ANDROID_NDK_HOME', ndk.absolutePath)
+    // Build into this repository's target dir, not inside Cargo's git checkout.
+    processBuilder.environment().put('CARGO_TARGET_DIR', new File(repoRoot.get().asFile, 'target').absolutePath)
     def process = processBuilder.start()
     process.inputStream.eachLine { logger.lifecycle(it) }
     def exitCode = process.waitFor()
@@ -92,6 +95,22 @@ abstract class CargoNdkBuild extends DefaultTask {
 }
 
 def workspaceRoot = rootProject.projectDir.parentFile.parentFile.parentFile
+
+// tunnet-mobile and agent.proto come from the tunnetio/core checkout pinned by
+// the root Cargo.lock, the same Core release the rest of the workspace uses.
+def coreRoot = {
+  def process = new ProcessBuilder([System.getenv('CARGO') ?: 'cargo', 'metadata', '--format-version', '1', '--locked'])
+    .directory(workspaceRoot)
+    .redirectError(ProcessBuilder.Redirect.INHERIT)
+    .start()
+  def metadata = new JsonSlurper().parse(process.inputStream)
+  if (process.waitFor() != 0) throw new GradleException('cargo metadata failed')
+  def core = metadata.packages.find {
+    it.name == 'tunnet-core' && it.source?.startsWith('git+https://github.com/tunnetio/core')
+  }
+  if (core == null) throw new GradleException('tunnet-core from tunnetio/core is not in Cargo.lock')
+  new File(core.manifest_path).parentFile.parentFile.parentFile
+}()
 def pinnedNdkVersion = '30.0.16248370'
 def ndkPlatform = 26
 def pinnedCargoNdkVersion = '4.1.2'
@@ -110,18 +129,15 @@ def androidSdkDir = {
   throw new GradleException('ANDROID_HOME / ANDROID_SDK_ROOT is not set and local.properties has no sdk.dir')
 }()
 
-def rustInputs = files(fileTree(workspaceRoot) {
-  include(
-    'Cargo.toml',
-    'Cargo.lock',
-    'rust-toolchain.toml',
-    '.cargo/**',
-    'crates/**/*.rs',
-    'crates/**/Cargo.toml',
-    'proto/**/*.proto',
-  )
-  exclude('**/build/**', '**/target/**')
-})
+def rustInputs = files(
+  fileTree(workspaceRoot) {
+    include('Cargo.lock', 'rust-toolchain.toml', '.cargo/**')
+  },
+  fileTree(coreRoot) {
+    include('Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'proto/**/*.proto')
+    exclude('**/target/**')
+  },
+)
 
 android {
   namespace 'expo.modules.tunnetnative'
@@ -144,7 +160,7 @@ android {
 
   sourceSets {
     main {
-      proto.srcDir new File(workspaceRoot, 'proto')
+      proto.srcDir new File(coreRoot, 'proto')
     }
   }
 }
@@ -175,7 +191,7 @@ androidComponents {
       task.group = 'rust'
       task.description = "Build tunnet-mobile for the ${variant.name} variant via cargo-ndk."
       task.cargoExecutable.set(System.getenv('CARGO') ?: 'cargo')
-      task.crate.set('tunnet-mobile')
+      task.manifestPath.set(new File(coreRoot, 'crates/tunnet-mobile/Cargo.toml').absolutePath)
       task.cargoRelease.set(release)
       task.platform.set(ndkPlatform)
       task.ndkHome.set(new File(androidSdkDir, "ndk/${pinnedNdkVersion}").absolutePath)

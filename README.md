@@ -8,7 +8,7 @@
 
 ## Why Tunnet
 
-Commercial mesh products are excellent but most of them keep the coordination server closed. Tunnet ships the **agent, control plane, management API, dashboard, and relays** in this repository. You can read every line, self-host everything, and never depend on a proprietary coordination service or a lagging third-party reimplementation.
+Commercial mesh products are excellent but most of them keep the coordination server closed. Tunnet ships the **control plane, management API, dashboard, and relays** in this repository, and the **agent, CLI and embeddable runtime** in [tunnetio/core](https://github.com/tunnetio/core). You can read every line, self-host everything, and never depend on a proprietary coordination service or a lagging third-party reimplementation.
 
 You also get more than a VPN. Instead of stitching Tailscale + ngrok + scp + a bastion, Tunnet puts mesh, public tunnels, internal services, file transfer, identity SSH, device posture, and Kubernetes under **one identity and one ACL system**.
 
