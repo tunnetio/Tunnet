@@ -4,6 +4,8 @@ Thanks for your interest in contributing to Tunnet.
 
 Tunnet is under active development and is still pre-1.0. The project favors clean architecture, modern tooling, and correctness over preserving legacy behavior or backward compatibility.
 
+The agent (`tunnetd`), the CLI, the embeddable runtime and SDKs, and the shared protocol crates live in [tunnetio/core](https://github.com/tunnetio/core). Send changes to them there. This repository holds the managed product (control plane, management API, dashboard, edge, relay, operator, desktop and mobile apps) and depends on a tagged Core release through the root `Cargo.toml`. To take a new Core release, bump the tag there and keep `[patch.crates-io]` identical to Core's.
+
 ## Development requirements
 
 ### Required
