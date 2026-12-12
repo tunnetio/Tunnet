@@ -18,6 +18,7 @@
     "db:studio": "bun --env-file=.env --filter @tunnet/db studio",
     "docs:dev": "bun --env-file=.env --filter @tunnet/docs dev",
     "docs:build": "bun --env-file=.env --filter @tunnet/docs build",
+    "test:sdk": "bun --env-file=.env --filter @tunnet/sdk-integration test",
     "check": "biome check",
     "desktop:dev": "bun run --filter @tunnet/desktop tauri dev",
     "desktop:build": "bun run --filter @tunnet/desktop tauri build",

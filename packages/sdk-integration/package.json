@@ -1,0 +1,15 @@
+{
+  "name": "@tunnet/sdk-integration",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun --env-file=../../.env test test"
+  },
+  "devDependencies": {
+    "@tunnet/api": "workspace:*",
+    "@tunnet/db": "workspace:*",
+    "@tunnet/sdk": "^0.3.0",
+    "argon2": "^0.45.1",
+    "drizzle-orm": "^0.45.3"
+  }
+}

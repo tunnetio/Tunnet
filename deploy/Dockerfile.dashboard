@@ -16,6 +16,7 @@ COPY packages/env/package.json packages/env/
 COPY packages/ip/package.json packages/ip/
 COPY packages/license/package.json packages/license/
 COPY packages/policy-engine/package.json packages/policy-engine/
+COPY packages/sdk-integration/package.json packages/sdk-integration/
 COPY packages/ui/package.json packages/ui/
 
 # --linker=hoisted: flat node_modules layout that Vite can resolve

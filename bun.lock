@@ -285,6 +285,16 @@
         "zod": "^4.6.5",
       },
     },
+    "packages/sdk-integration": {
+      "name": "@tunnet/sdk-integration",
+      "devDependencies": {
+        "@tunnet/api": "workspace:*",
+        "@tunnet/db": "workspace:*",
+        "@tunnet/sdk": "^0.3.0",
+        "argon2": "^0.45.1",
+        "drizzle-orm": "^0.45.3",
+      },
+    },
     "packages/ui": {
       "name": "@tunnet/ui",
       "version": "0.0.0",
@@ -1313,6 +1323,10 @@
     "@tunnet/mobile": ["@tunnet/mobile@workspace:apps/mobile"],
 
     "@tunnet/policy-engine": ["@tunnet/policy-engine@workspace:packages/policy-engine"],
+
+    "@tunnet/sdk": ["@tunnet/sdk@0.3.0", "", { "optionalDependencies": { "@tunnet/sdk-darwin-arm64": "0.3.0", "@tunnet/sdk-darwin-x64": "0.3.0", "@tunnet/sdk-linux-arm64-gnu": "0.3.0", "@tunnet/sdk-linux-arm64-musl": "0.3.0", "@tunnet/sdk-linux-x64-gnu": "0.3.0", "@tunnet/sdk-linux-x64-musl": "0.3.0", "@tunnet/sdk-win32-arm64-msvc": "0.3.0", "@tunnet/sdk-win32-x64-msvc": "0.3.0" } }, "sha512-ZoCSCL1f56yfQIQO7sj7fqGbhqi2WNYOX7WATmaPgtXtzyJ64S2nfZ07MSdLk6YDI4LgBxKBPV5jJoAxgUXECA=="],
+
+    "@tunnet/sdk-integration": ["@tunnet/sdk-integration@workspace:packages/sdk-integration"],
 
     "@tunnet/ui": ["@tunnet/ui@workspace:packages/ui"],
 
