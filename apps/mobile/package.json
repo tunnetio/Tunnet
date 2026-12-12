@@ -45,7 +45,7 @@
     "android:release": "expo run:android --variant release",
     "prebuild": "expo prebuild --platform android --clean --no-install",
     "export:android": "expo export --platform android",
-    "proto:generate": "buf generate && biome check --write src/generated",
+    "proto:generate": "buf generate \"$(bun scripts/core-source.ts)/proto\" && biome check --write src/generated",
     "uniwind:artifacts": "uniwind generate-artifacts --css ./src/global.css --dts ./src/uniwind-types.d.ts",
     "typecheck": "bun run uniwind:artifacts && tsc --noEmit",
     "lint": "biome check",
