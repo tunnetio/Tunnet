@@ -127,6 +127,7 @@ pub struct DataPlaneActor {
     dns_task: Option<tokio::task::JoinHandle<()>>,
     in_tun_dns: Option<std::sync::Arc<tunnet_core::dns::InTun>>,
     tun_if_index: Option<u32>,
+    tun_name: Option<String>,
 }
 
 impl Actor for DataPlaneActor {
@@ -152,6 +153,7 @@ impl Actor for DataPlaneActor {
             dns_task: None,
             in_tun_dns: None,
             tun_if_index: None,
+            tun_name: None,
         };
         if auto_up {
             // Reconstruct service after (re)start from durable state.
@@ -199,15 +201,15 @@ impl DataPlaneActor {
         }
     }
 
+    fn ifname(&self) -> &str {
+        self.tun_name.as_deref().unwrap_or(&self.cfg.ifname)
+    }
+
     #[cfg(not(target_os = "android"))]
     fn desired_routes(&self) -> crate::system_routes::DesiredRoutes {
         let mut desired = if self.cfg.is_direct {
             let peer_ips: Vec<Ipv4Addr> = self.node.routes.peers().iter().map(|p| p.ip).collect();
-            crate::system_routes::desired_direct(
-                &self.cfg.ifname,
-                &peer_ips,
-                &self.cfg.underlay_hosts,
-            )
+            crate::system_routes::desired_direct(self.ifname(), &peer_ips, &self.cfg.underlay_hosts)
         } else {
             let (remote_subnets, profile, has_exit) =
                 route_snapshot(&self.node, self.cfg.is_direct, self.cfg.network_id);
@@ -218,7 +220,7 @@ impl DataPlaneActor {
                 .copied()
                 .unwrap_or(std::net::Ipv4Addr::LOCALHOST);
             desired_from_membership(
-                &self.cfg.ifname,
+                self.ifname(),
                 &profile,
                 first,
                 32,
@@ -279,6 +281,7 @@ impl DataPlaneActor {
         }
         self.peer_dns_active.store(false, Ordering::SeqCst);
         self.tun_if_index = None;
+        self.tun_name = None;
         self.up = false;
         self.status.set_up(false);
     }
@@ -334,7 +337,15 @@ impl DataPlaneActor {
         {
             self.tun_if_index = tun.if_index().ok();
         }
-        crate::system_firewall::configure(&self.cfg.ifname);
+        // macOS may assign a different utun unit than requested.
+        #[cfg(target_os = "macos")]
+        {
+            self.tun_name = Some(
+                tun.name()
+                    .map_err(|e| DataPlaneError::Tun(format!("read TUN name: {e:#}")))?,
+            );
+        }
+        crate::system_firewall::configure(self.ifname());
 
         let generation = self.generation.wrapping_add(1);
         let cancel = tokio_util::sync::CancellationToken::new();
@@ -349,7 +360,7 @@ impl DataPlaneActor {
         // host-local endpoint before switching OS DNS toward it.
         let dns_active = match self.cfg.dns.clone() {
             Some(dns) => {
-                let ifname = self.cfg.ifname.clone();
+                let ifname = self.ifname().to_owned();
                 let endpoint = tunnet_common::LocalResolverEndpoint::default();
                 let resolver_ip = endpoint.ip;
                 let suffix = self.cfg.dns_cfg.suffix.clone();
