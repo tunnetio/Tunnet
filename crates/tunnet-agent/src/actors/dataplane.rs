@@ -468,6 +468,61 @@ fn route_snapshot(
 
 pub struct BringUp;
 pub struct BringDown;
+
+/// Routes from an accepted managed snapshot. Control doesn't own the device,
+/// so the data plane adds its live interface and underlay escape hosts and
+/// applies them only while up; while down, bring-up reads the snapshot cache.
+/// Failures are logged, not returned: an `Err` reply to a `tell` would stop
+/// the actor.
+pub struct ApplyMembershipRoutes {
+    pub remote_subnets: Vec<ipnet::Ipv4Net>,
+    pub profile: tunnet_common::DeviceProfile,
+    pub version: u64,
+}
+
+impl Message<ApplyMembershipRoutes> for DataPlaneActor {
+    type Reply = ();
+
+    async fn handle(&mut self, msg: ApplyMembershipRoutes, _ctx: &mut Context<Self, Self::Reply>) {
+        #[cfg(not(target_os = "android"))]
+        if self.up && !self.cfg.is_direct {
+            let has_exit = msg.profile.exit_node_endpoint_id.is_some();
+            let first = self
+                .cfg
+                .local_addrs
+                .first()
+                .copied()
+                .unwrap_or(std::net::Ipv4Addr::LOCALHOST);
+            let mut desired = desired_from_membership(
+                &self.cfg.ifname,
+                &msg.profile,
+                first,
+                32,
+                &msg.remote_subnets,
+                has_exit,
+                &self.cfg.underlay_hosts,
+            );
+            if let Some(index) = self.tun_if_index {
+                desired.tun_if_index = Some(index);
+            }
+            let applied = tokio::time::timeout(
+                std::time::Duration::from_secs(15),
+                self.route_actor.ask(ApplyDesiredRoutes {
+                    desired,
+                    version: crate::actors::ControlVersion::Snapshot(msg.version),
+                }),
+            )
+            .await;
+            match applied {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => tracing::warn!(%error, "membership route apply failed"),
+                Err(_) => tracing::warn!("membership route apply timed out"),
+            }
+        }
+        #[cfg(target_os = "android")]
+        let _ = msg;
+    }
+}
 pub struct GetStatus;
 pub struct ShutdownPlane;
 pub struct ReconcileDirectState;
@@ -699,6 +754,31 @@ mod tests {
             // Tests drive BringUp explicitly; no background reconstruction.
             auto_up: false,
         }
+    }
+
+    /// Membership routes while the plane is down must not touch routes or
+    /// bring it up; the next bring-up reads the snapshot cache.
+    #[tokio::test]
+    async fn membership_routes_wait_while_down() {
+        let (node, _tmp) = test_node().await;
+        let mut args = test_args(node);
+        args.config.is_direct = false;
+        let actor = DataPlaneActor::spawn_with_mailbox(
+            args,
+            kameo::mailbox::bounded(crate::actors::DATAPLANE_MAILBOX),
+        );
+        actor.wait_for_startup().await;
+        actor
+            .ask(ApplyMembershipRoutes {
+                remote_subnets: vec!["10.20.0.0/16".parse().unwrap()],
+                profile: Default::default(),
+                version: 1,
+            })
+            .await
+            .expect("no-op while down");
+        let status: DataPlaneStatus = actor.ask(GetStatus).await.expect("status");
+        assert!(!status.up);
+        actor.stop_gracefully().await.expect("stop");
     }
 
     #[tokio::test]
