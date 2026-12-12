@@ -17,16 +17,13 @@ use tunnet_common::local_api::permissions::{
     NETWORK_INVITE, POLICY_WRITE, ROUTES_READ, SEND, SERVE, SSH, STATUS_READ, TUNNEL,
 };
 use tunnet_common::local_api::{
-    ApiError, ApiErrorCode, AuthLoginRequest, DataPlaneStatus, DeviceExpiryRequest,
-    DeviceLabelDeleteRequest, DeviceLabelPatchRequest, DeviceLabelRequest, DeviceTagAddRequest,
-    DeviceTagRemoveRequest, DirectConnectContactRequest, DirectConnectPendingResponse,
-    DirectConnectRequest, DirectContactResponse, DirectFirewallAddRequest,
-    DirectFirewallPendingResponse, DirectFirewallRemoveRequest, DirectFirewallResponse,
-    DirectInviteRequest, DirectInviteResponse, DirectKeepAliveRequest, DirectNetworkRequest,
-    DirectPendingResponse, DirectPolicyResponse, DirectPolicySetRequest, JsonPayload,
-    LocalEnrollRequest, MetaInfo, NetworkCreateRequest, NetworkJoinRequest, NetworkLeaveRequest,
-    NetworkUpgradeRequest, NetworksResponse, NodeSummary, OkResponse, PeersResponse,
-    PolicyOpRequest, PostureCheckRequest, ResetRequest, RouteAddRequest, RouteAddedResponse,
+    ApiError, ApiErrorCode, DataPlaneStatus, DirectConnectContactRequest,
+    DirectConnectPendingResponse, DirectConnectRequest, DirectContactResponse,
+    DirectFirewallAddRequest, DirectFirewallPendingResponse, DirectFirewallRemoveRequest,
+    DirectFirewallResponse, DirectInviteRequest, DirectInviteResponse, DirectKeepAliveRequest,
+    DirectNetworkRequest, DirectPendingResponse, DirectPolicyResponse, DirectPolicySetRequest,
+    MetaInfo, NetworkCreateRequest, NetworkJoinRequest, NetworkLeaveRequest, NetworksResponse,
+    NodeSummary, OkResponse, PeersResponse, ResetRequest, RouteAddRequest, RouteAddedResponse,
     SendAcceptRequest, SendFileRequest, SendRejectRequest, SendSetConfigRequest, ServeStartRequest,
     ServesResponse, SshAuthPollRequest, SshAuthPollResponse, SshCastResponse, SshRecordingsParams,
     SshRecordingsResponse, SshSessionsParams, SshSessionsResponse, TransfersResponse,
@@ -40,7 +37,7 @@ use super::state::LocalApiState;
 type ApiState = Arc<LocalApiState>;
 
 pub fn app(state: ApiState) -> Router {
-    Router::new()
+    let router = Router::new()
         .route("/v1/meta", get(meta))
         .route("/v1/node", get(node_summary))
         .route("/v1/networks", get(networks_list).post(network_create))
@@ -133,26 +130,14 @@ pub fn app(state: ApiState) -> Router {
             post(direct_connect_deny),
         )
         .route("/v1/direct/connect/rotate", post(direct_connect_rotate))
-        .route("/v1/enroll", post(enroll))
         .route("/v1/networks/join", post(network_join))
         .route("/v1/networks/leave", post(network_leave))
-        .route("/v1/networks/upgrade", post(network_upgrade))
         .route("/v1/reset", post(reset))
         .route("/v1/config/validate", post(validate_config))
-        .route("/v1/auth/login", post(auth_login))
-        .route("/v1/auth/logout", post(auth_logout))
-        .route("/v1/update", get(update_check).post(update))
-        .route("/v1/device/labels", post(device_set_labels))
-        .route("/v1/device/labels/patch", post(device_patch_labels))
-        .route("/v1/device/labels/delete", post(device_delete_label))
-        .route("/v1/device/tags", post(device_add_tag))
-        .route("/v1/device/tags/remove", post(device_remove_tag))
-        .route("/v1/device/expiry", post(device_set_expiry))
-        .route("/v1/device", get(device_info))
-        .route("/v1/posture", get(posture_status))
-        .route("/v1/posture/check", post(posture_check))
-        .route("/v1/policy", post(policy_op))
-        .with_state(state)
+        .route("/v1/update", get(update_check).post(update));
+    #[cfg(feature = "managed")]
+    let router = router.merge(managed_routes::routes());
+    router.with_state(state)
 }
 
 fn api_status(code: &ApiErrorCode) -> StatusCode {
@@ -184,15 +169,6 @@ impl From<ApiError> for ApiErrorResponse {
 
 type ApiResult<T> = Result<T, ApiErrorResponse>;
 
-async fn enroll(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<LocalEnrollRequest>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_elevated()?;
-    Ok(Json(state.bootstrap.enroll(body).await?))
-}
-
 async fn network_create(
     Extension(peer): Extension<PeerIdentity>,
     State(state): State<ApiState>,
@@ -220,15 +196,6 @@ async fn network_leave(
     Ok(Json(state.bootstrap.network_leave(body).await?))
 }
 
-async fn network_upgrade(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<NetworkUpgradeRequest>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_elevated()?;
-    Ok(Json(state.bootstrap.network_upgrade(body).await?))
-}
-
 async fn reset(
     Extension(peer): Extension<PeerIdentity>,
     State(state): State<ApiState>,
@@ -247,23 +214,6 @@ async fn validate_config(
     Ok(Json(state.bootstrap.validate_config(body).await?))
 }
 
-async fn auth_login(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<AuthLoginRequest>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_cap(STATUS_READ)?;
-    Ok(Json(state.bootstrap.auth_login(body).await?))
-}
-
-async fn auth_logout(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_cap(STATUS_READ)?;
-    Ok(Json(state.bootstrap.auth_logout().await?))
-}
-
 async fn update_check(
     Extension(peer): Extension<PeerIdentity>,
     State(state): State<ApiState>,
@@ -279,94 +229,6 @@ async fn update(
 ) -> ApiResult<Json<tunnet_common::local_api::CoreUpdateStatus>> {
     peer.require_elevated()?;
     Ok(Json(state.bootstrap.update(body).await?))
-}
-
-async fn device_set_labels(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<DeviceLabelRequest>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_cap(DATA_PLANE_WRITE)?;
-    Ok(Json(state.bootstrap.device_set_labels(body).await?))
-}
-
-async fn device_patch_labels(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<DeviceLabelPatchRequest>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_cap(DATA_PLANE_WRITE)?;
-    Ok(Json(state.bootstrap.device_patch_labels(body).await?))
-}
-
-async fn device_delete_label(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<DeviceLabelDeleteRequest>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_cap(DATA_PLANE_WRITE)?;
-    Ok(Json(state.bootstrap.device_delete_label(body).await?))
-}
-
-async fn device_add_tag(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<DeviceTagAddRequest>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_cap(DATA_PLANE_WRITE)?;
-    Ok(Json(state.bootstrap.device_add_tag(body).await?))
-}
-
-async fn device_remove_tag(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<DeviceTagRemoveRequest>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_cap(DATA_PLANE_WRITE)?;
-    Ok(Json(state.bootstrap.device_remove_tag(body).await?))
-}
-
-async fn device_set_expiry(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<DeviceExpiryRequest>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_cap(DATA_PLANE_WRITE)?;
-    Ok(Json(state.bootstrap.device_set_expiry(body).await?))
-}
-
-async fn device_info(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-) -> ApiResult<Json<JsonPayload>> {
-    peer.require_cap(STATUS_READ)?;
-    Ok(Json(state.bootstrap.device_info().await?))
-}
-
-async fn posture_status(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-) -> ApiResult<Json<JsonPayload>> {
-    peer.require_cap(DIAG_READ)?;
-    Ok(Json(state.bootstrap.posture_status().await?))
-}
-
-async fn posture_check(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<PostureCheckRequest>,
-) -> ApiResult<Json<JsonPayload>> {
-    peer.require_cap(DIAG_READ)?;
-    Ok(Json(state.bootstrap.posture_check(body).await?))
-}
-
-async fn policy_op(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<PolicyOpRequest>,
-) -> ApiResult<Json<JsonPayload>> {
-    peer.require_cap(POLICY_WRITE)?;
-    Ok(Json(state.bootstrap.policy_op(body).await?))
 }
 
 async fn meta(
@@ -1198,4 +1060,156 @@ async fn direct_connect_rotate(
         .await
         .map_err(map_anyhow)?;
     Ok(Json(DirectContactResponse { contact_id }))
+}
+
+/// Control-plane (Managed mode) endpoints.
+#[cfg(feature = "managed")]
+mod managed_routes {
+    use super::*;
+    use tunnet_common::local_api::{
+        AuthLoginRequest, DeviceExpiryRequest, DeviceLabelDeleteRequest, DeviceLabelPatchRequest,
+        DeviceLabelRequest, DeviceTagAddRequest, DeviceTagRemoveRequest, JsonPayload,
+        LocalEnrollRequest, NetworkUpgradeRequest, PolicyOpRequest, PostureCheckRequest,
+    };
+
+    pub(super) fn routes() -> Router<ApiState> {
+        Router::new()
+            .route("/v1/enroll", post(enroll))
+            .route("/v1/networks/upgrade", post(network_upgrade))
+            .route("/v1/auth/login", post(auth_login))
+            .route("/v1/auth/logout", post(auth_logout))
+            .route("/v1/device/labels", post(device_set_labels))
+            .route("/v1/device/labels/patch", post(device_patch_labels))
+            .route("/v1/device/labels/delete", post(device_delete_label))
+            .route("/v1/device/tags", post(device_add_tag))
+            .route("/v1/device/tags/remove", post(device_remove_tag))
+            .route("/v1/device/expiry", post(device_set_expiry))
+            .route("/v1/device", get(device_info))
+            .route("/v1/posture", get(posture_status))
+            .route("/v1/posture/check", post(posture_check))
+            .route("/v1/policy", post(policy_op))
+    }
+
+    async fn enroll(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<LocalEnrollRequest>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_elevated()?;
+        Ok(Json(state.bootstrap.enroll(body).await?))
+    }
+
+    async fn network_upgrade(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<NetworkUpgradeRequest>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_elevated()?;
+        Ok(Json(state.bootstrap.network_upgrade(body).await?))
+    }
+
+    async fn auth_login(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<AuthLoginRequest>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_cap(STATUS_READ)?;
+        Ok(Json(state.bootstrap.auth_login(body).await?))
+    }
+
+    async fn auth_logout(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_cap(STATUS_READ)?;
+        Ok(Json(state.bootstrap.auth_logout().await?))
+    }
+
+    async fn device_set_labels(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<DeviceLabelRequest>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_cap(DATA_PLANE_WRITE)?;
+        Ok(Json(state.bootstrap.device_set_labels(body).await?))
+    }
+
+    async fn device_patch_labels(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<DeviceLabelPatchRequest>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_cap(DATA_PLANE_WRITE)?;
+        Ok(Json(state.bootstrap.device_patch_labels(body).await?))
+    }
+
+    async fn device_delete_label(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<DeviceLabelDeleteRequest>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_cap(DATA_PLANE_WRITE)?;
+        Ok(Json(state.bootstrap.device_delete_label(body).await?))
+    }
+
+    async fn device_add_tag(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<DeviceTagAddRequest>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_cap(DATA_PLANE_WRITE)?;
+        Ok(Json(state.bootstrap.device_add_tag(body).await?))
+    }
+
+    async fn device_remove_tag(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<DeviceTagRemoveRequest>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_cap(DATA_PLANE_WRITE)?;
+        Ok(Json(state.bootstrap.device_remove_tag(body).await?))
+    }
+
+    async fn device_set_expiry(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<DeviceExpiryRequest>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_cap(DATA_PLANE_WRITE)?;
+        Ok(Json(state.bootstrap.device_set_expiry(body).await?))
+    }
+
+    async fn device_info(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+    ) -> ApiResult<Json<JsonPayload>> {
+        peer.require_cap(STATUS_READ)?;
+        Ok(Json(state.bootstrap.device_info().await?))
+    }
+
+    async fn posture_status(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+    ) -> ApiResult<Json<JsonPayload>> {
+        peer.require_cap(DIAG_READ)?;
+        Ok(Json(state.bootstrap.posture_status().await?))
+    }
+
+    async fn posture_check(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<PostureCheckRequest>,
+    ) -> ApiResult<Json<JsonPayload>> {
+        peer.require_cap(DIAG_READ)?;
+        Ok(Json(state.bootstrap.posture_check(body).await?))
+    }
+
+    async fn policy_op(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<PolicyOpRequest>,
+    ) -> ApiResult<Json<JsonPayload>> {
+        peer.require_cap(POLICY_WRITE)?;
+        Ok(Json(state.bootstrap.policy_op(body).await?))
+    }
 }

@@ -14,13 +14,18 @@ mod dgram_pump;
 mod forward;
 mod host_constraints;
 mod ingress;
+#[cfg(feature = "managed")]
+mod managed;
+#[cfg(not(feature = "managed"))]
+#[path = "managed_disabled.rs"]
+mod managed;
 mod metrics;
 mod multicast_demand;
 mod platform;
 mod qos;
 pub mod runtime;
 mod system_firewall;
-#[cfg(feature = "local-api")]
+#[cfg(all(feature = "local-api", feature = "managed"))]
 mod system_info;
 mod system_routes;
 mod tun_io;
@@ -48,26 +53,30 @@ mod core_update;
 
 #[cfg(feature = "local-api")]
 mod api_bootstrap;
+#[cfg(all(feature = "local-api", feature = "managed"))]
+mod api_bootstrap_managed;
 #[cfg(feature = "local-api")]
 mod cli;
 #[cfg(feature = "local-api")]
 mod cmds;
-#[cfg(feature = "local-api")]
+#[cfg(all(feature = "local-api", feature = "managed"))]
 mod cmds_device;
-#[cfg(feature = "local-api")]
+#[cfg(all(feature = "local-api", feature = "managed"))]
+mod cmds_enroll;
+#[cfg(all(feature = "local-api", feature = "managed"))]
 mod cmds_login;
 #[cfg(all(feature = "local-api", feature = "policy"))]
 mod policy_api;
 
-#[cfg(feature = "daemon")]
+#[cfg(feature = "daemon-base")]
 pub mod daemon;
-#[cfg(all(feature = "daemon", unix, not(target_os = "android")))]
+#[cfg(all(feature = "daemon-base", unix, not(target_os = "android")))]
 mod sd_notify;
-#[cfg(feature = "daemon")]
+#[cfg(feature = "daemon-base")]
 mod service;
-#[cfg(all(feature = "daemon", unix, not(target_os = "android")))]
+#[cfg(all(feature = "daemon-base", unix, not(target_os = "android")))]
 mod upgrade;
-#[cfg(all(feature = "daemon", windows))]
+#[cfg(all(feature = "daemon-base", windows))]
 mod win_service;
 
 pub use host_constraints::{constrain_lan, lan_available, set_lan_available};
@@ -92,11 +101,11 @@ pub fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
-#[cfg(feature = "daemon")]
+#[cfg(feature = "daemon-base")]
 use clap::Parser;
 
 /// `tunnetd` entry point. Parses argv, so only the binary should call it.
-#[cfg(feature = "daemon")]
+#[cfg(feature = "daemon-base")]
 pub fn run_cli() {
     install_crypto_provider();
 
@@ -141,14 +150,14 @@ pub fn run_cli() {
     }
 }
 
-#[cfg(feature = "daemon")]
+#[cfg(feature = "daemon-base")]
 fn exit_with(code: i32) -> ! {
     let _ = std::io::Write::flush(&mut std::io::stdout());
     let _ = std::io::Write::flush(&mut std::io::stderr());
     std::process::exit(code);
 }
 
-#[cfg(feature = "daemon")]
+#[cfg(feature = "daemon-base")]
 async fn async_main() -> anyhow::Result<()> {
     let _ = dotenvy::dotenv();
     let cli = daemon::DaemonCli::parse();

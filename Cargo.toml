@@ -192,9 +192,9 @@ napi-build = "2"
 
 # Local
 tunnet-agent = { version = "0.9.1", path = "crates/tunnet-agent" }
-tunnet-common = { version = "0.9.1", path = "crates/tunnet-common" }
+tunnet-common = { version = "0.9.1", path = "crates/tunnet-common", default-features = false }
 tunnet-core = { version = "0.9.1", path = "crates/tunnet-core" }
-tunnet-client = { version = "0.9.1", path = "crates/tunnet-client" }
+tunnet-client = { version = "0.9.1", path = "crates/tunnet-client", default-features = false }
 tunnet-service = { version = "0.9.1", path = "crates/tunnet-service" }
 tunnet-update = { version = "0.9.1", path = "crates/tunnet-update" }
 tunnet-posture = { version = "0.9.1", path = "crates/tunnet-posture" }

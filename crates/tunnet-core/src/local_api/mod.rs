@@ -14,6 +14,11 @@ pub mod bootstrap;
 pub mod bootstrap_router;
 #[cfg(feature = "local_api")]
 pub mod handlers;
+#[cfg(all(feature = "local_api", feature = "managed"))]
+mod managed;
+#[cfg(all(feature = "local_api", not(feature = "managed")))]
+#[path = "managed_disabled.rs"]
+mod managed;
 #[cfg(feature = "local_api")]
 pub mod router;
 #[cfg(feature = "local_api")]
@@ -25,6 +30,8 @@ pub mod transport;
 
 #[cfg(feature = "local_api")]
 pub use bootstrap::BootstrapOps;
+#[cfg(all(feature = "local_api", feature = "managed"))]
+pub use bootstrap::ManagedOps;
 #[cfg(feature = "local_api")]
 pub use bootstrap_router::BootstrapApiState;
 #[cfg(feature = "local_api")]
@@ -44,6 +51,11 @@ pub use observe::{MeshObservation, ObservedNetwork};
 #[cfg(feature = "local_api")]
 pub use transport::{default_api_path, endpoint_reachable};
 
+#[cfg(all(feature = "local_api", feature = "managed"))]
+const CONNECT_HINT: &str = "Use `tunnet create` for Direct or `tunnet enroll` for Managed";
+#[cfg(all(feature = "local_api", not(feature = "managed")))]
+const CONNECT_HINT: &str = "Use `tunnet create` or `tunnet join`";
+
 /// Load persisted agent state (for display / network selection).
 #[cfg(feature = "local_api")]
 pub fn discover_agent_state(
@@ -53,8 +65,7 @@ pub fn discover_agent_state(
     let paths = crate::state::StatePaths::resolve(state_dir);
     crate::state::PersistedState::try_load(&paths)?.with_context(|| {
         format!(
-            "not connected to a network yet (no state in {}). \
-                 Use `tunnet create` for Direct or `tunnet enroll` for Managed",
+            "not connected to a network yet (no state in {}). {CONNECT_HINT}",
             paths.state_file().display()
         )
     })

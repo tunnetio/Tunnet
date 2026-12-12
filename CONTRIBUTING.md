@@ -55,6 +55,19 @@ Build the Rust workspace with:
 cargo build --workspace --exclude tunnet-desktop
 ```
 
+Managed mode is behind a `managed` cargo feature, on by default, so the default build is the full product. The Direct-only (P2P) configuration must keep building and passing tests:
+
+| Crate | Default | Direct-only |
+|---|---|---|
+| `tunnet-common`, `tunnet-client` | `managed` | `--no-default-features` |
+| `tunnet-core` | all features, including `managed` | `--no-default-features --features direct,send,serve,tunnel,dns,recording,local_api` |
+| `tunnet-agent` (`tunnetd`) | `daemon` = `daemon-base` + `host-dns` + `managed` + `posture` + `policy` | `--no-default-features --features daemon-base,host-dns` |
+| `tunnet-cli` (`tunnet`) | `managed` | `--no-default-features` |
+| `tunnet-mobile` | `managed` | `--no-default-features` |
+| `tunnet` (SDK) | `managed` | `--no-default-features --features direct` |
+
+Code that only exists for Managed mode goes behind `#[cfg(feature = "managed")]`. CI runs clippy and the tests in both configurations.
+
 The repository also contains multiple applications and packages managed through the Bun workspace. See the root `package.json` for the available development and build commands. The mobile foundation is documented in [`apps/mobile/README.md`](apps/mobile/README.md)
 
 ## Testing

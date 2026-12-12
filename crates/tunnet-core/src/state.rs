@@ -193,6 +193,7 @@ pub enum NodeMode {
 }
 
 /// Managed-mode enrollment state (control plane).
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ManagedState {
     pub control_url: String,
@@ -268,9 +269,31 @@ impl DirectState {
     }
 }
 
+/// `state.json` holds a Managed-mode enrollment, which this build cannot load.
+#[cfg(not(feature = "managed"))]
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "{} holds a Managed-mode enrollment, but this build of Tunnet does not include Managed mode. \
+     Use a build with the `managed` feature, or run `tunnet reset --yes` to discard the enrollment",
+    path.display()
+)]
+pub struct ManagedStateUnsupported {
+    path: PathBuf,
+}
+
+#[cfg(not(feature = "managed"))]
+fn is_managed_state(bytes: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct ModeTag {
+        mode: String,
+    }
+    serde_json::from_slice::<ModeTag>(bytes).is_ok_and(|tag| tag.mode == "managed")
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "lowercase")]
 pub enum PersistedState {
+    #[cfg(feature = "managed")]
     Managed(ManagedState),
     Direct {
         /// Stable persisted order; address plans are required to be disjoint.
@@ -295,6 +318,13 @@ impl PersistedState {
     pub fn load(paths: &StatePaths) -> anyhow::Result<Self> {
         let s = std::fs::read(paths.state_file())
             .with_context(|| format!("read {}", paths.state_file().display()))?;
+        #[cfg(not(feature = "managed"))]
+        if is_managed_state(&s) {
+            return Err(ManagedStateUnsupported {
+                path: paths.state_file(),
+            }
+            .into());
+        }
         serde_json::from_slice(&s).context("parse state.json")
     }
 
@@ -307,6 +337,7 @@ impl PersistedState {
     }
 
     /// Merge secrets from `state.enc` into this in-memory state.
+    #[cfg_attr(not(feature = "managed"), allow(irrefutable_let_patterns))]
     pub fn apply_secrets(&mut self, secrets: &crate::secret_store::AgentSecrets) {
         if let PersistedState::Direct { networks } = self {
             for d in networks.iter_mut() {
@@ -323,19 +354,21 @@ impl PersistedState {
 
     pub fn mode(&self) -> NodeMode {
         match self {
+            #[cfg(feature = "managed")]
             PersistedState::Managed(_) => NodeMode::Managed,
             PersistedState::Direct { .. } => NodeMode::Direct,
         }
     }
 
     pub fn is_managed(&self) -> bool {
-        matches!(self, PersistedState::Managed(_))
+        self.mode() == NodeMode::Managed
     }
 
     pub fn is_direct(&self) -> bool {
         matches!(self, PersistedState::Direct { .. })
     }
 
+    #[cfg(feature = "managed")]
     pub fn as_managed(&self) -> Option<&ManagedState> {
         match self {
             PersistedState::Managed(m) => Some(m),
@@ -346,14 +379,16 @@ impl PersistedState {
     pub fn direct_networks(&self) -> &[DirectState] {
         match self {
             PersistedState::Direct { networks } => networks,
-            _ => &[],
+            #[cfg(feature = "managed")]
+            PersistedState::Managed(_) => &[],
         }
     }
 
     pub fn direct_networks_mut(&mut self) -> Option<&mut Vec<DirectState>> {
         match self {
             PersistedState::Direct { networks } => Some(networks),
-            _ => None,
+            #[cfg(feature = "managed")]
+            PersistedState::Managed(_) => None,
         }
     }
 
@@ -375,6 +410,7 @@ impl PersistedState {
                 .iter()
                 .find(|d| d.network_id == id)
                 .with_context(|| format!("Direct network '{id}' not found")),
+            #[cfg(feature = "managed")]
             PersistedState::Managed(_) => anyhow::bail!(
                 "this command requires Direct mode; this agent is in Managed mode \
                  (run `tunnet reset --yes` to switch)"
@@ -385,6 +421,7 @@ impl PersistedState {
     pub fn require_direct_network(&self, name: Option<&str>) -> anyhow::Result<&DirectState> {
         let networks = match self {
             PersistedState::Direct { networks } => networks,
+            #[cfg(feature = "managed")]
             PersistedState::Managed(_) => anyhow::bail!(
                 "this command requires Direct mode; this agent is in Managed mode \
                  (run `tunnet reset --yes` to switch)"
@@ -410,6 +447,7 @@ impl PersistedState {
         }
     }
 
+    #[cfg(feature = "managed")]
     pub fn require_managed(&self) -> anyhow::Result<&ManagedState> {
         self.as_managed().context(
             "this command requires Managed mode; this agent is in Direct mode \
@@ -420,6 +458,7 @@ impl PersistedState {
     /// Managed network id, or first Direct network id (status / display helpers).
     pub fn primary_network_id(&self) -> Option<Uuid> {
         match self {
+            #[cfg(feature = "managed")]
             PersistedState::Managed(m) => Some(m.network_id),
             PersistedState::Direct { networks } => networks.first().map(|d| d.network_id),
         }
@@ -427,6 +466,7 @@ impl PersistedState {
 
     pub fn primary_network_name(&self) -> Option<&str> {
         match self {
+            #[cfg(feature = "managed")]
             PersistedState::Managed(m) => Some(&m.network_name),
             PersistedState::Direct { networks } => {
                 networks.first().map(|d| d.network_name.as_str())
@@ -573,6 +613,23 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(feature = "managed"))]
+    fn managed_state_is_rejected_with_a_clear_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = StatePaths::resolve(Some(dir.path().to_str().unwrap()));
+        paths.ensure().unwrap();
+        std::fs::write(
+            paths.state_file(),
+            br#"{"mode":"managed","control_url":"http://localhost:8080","network_name":"default"}"#,
+        )
+        .unwrap();
+        let err = PersistedState::try_load(&paths).unwrap_err();
+        assert!(err.is::<ManagedStateUnsupported>(), "{err:#}");
+        assert!(format!("{err}").contains("does not include Managed mode"));
+    }
+
+    #[test]
+    #[cfg(feature = "managed")]
     fn tagged_managed_roundtrip() {
         let s = PersistedState::Managed(ManagedState {
             control_url: "http://localhost:8080".into(),

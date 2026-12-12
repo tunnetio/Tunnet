@@ -4,6 +4,7 @@
 //! task = transient or high-throughput work.** Packet forwarding never passes
 //! through actor mailboxes; Iroh remains the network transport.
 
+#[cfg(feature = "managed")]
 pub mod control;
 pub mod dataplane;
 #[cfg(feature = "posture")]
@@ -23,6 +24,7 @@ pub(crate) const ROUTE_MAILBOX: usize = 16;
 pub(crate) const DATAPLANE_MAILBOX: usize = 16;
 #[cfg(feature = "posture")]
 pub(crate) const POSTURE_MAILBOX: usize = 32;
+#[cfg(feature = "managed")]
 pub(crate) const CONTROL_MAILBOX: usize = 128;
 pub(crate) const PRESENCE_MAILBOX: usize = 16;
 #[cfg(feature = "updater")]
@@ -39,6 +41,7 @@ pub(crate) const SUPERVISOR_MAILBOX: usize = 32;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ControlVersion {
     /// Snapshot-derived state with the snapshot's monotonic version.
+    #[cfg_attr(not(feature = "managed"), allow(dead_code))]
     Snapshot(u64),
     /// Explicit local intent (e.g. dataplane BringUp, direct operator
     /// commands): always applies, never touches the watermark.
@@ -113,6 +116,7 @@ impl OwnedTask {
     /// No deadlock: `send()` only waits for mailbox *capacity*, never for
     /// the actor to process the message, and shutdown always cancels first
     /// (taking the silent early return) with an abort fallback below.
+    #[cfg_attr(not(any(feature = "managed", feature = "updater")), allow(dead_code))]
     pub(crate) fn spawn_monitored<A, M, F>(
         name: &'static str,
         cancel: CancellationToken,

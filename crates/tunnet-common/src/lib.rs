@@ -46,6 +46,7 @@ pub const HDR_TRACE_ID: &str = "x-trace-id";
 /// Maximum allowed clock skew for signature validation.
 pub const MAX_SKEW_SECS: i64 = 60;
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EnrollRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -68,10 +69,12 @@ pub struct EnrollRequest {
     pub expires_in: Option<String>,
 }
 
+#[cfg(feature = "managed")]
 fn default_enroll_status() -> String {
     "active".into()
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EnrollResponse {
     pub organization_id: String,
@@ -89,12 +92,14 @@ pub struct EnrollResponse {
     pub dashboard_url: Option<String>,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EnrollStatusRequest {
     pub endpoint_id: EndpointIdHex,
     pub network_id: Uuid,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 pub enum EnrollStatusResponse {
@@ -112,6 +117,7 @@ pub enum EnrollStatusResponse {
     Rejected,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RegisterRequest {
     pub endpoint_id: EndpointIdHex,
@@ -121,6 +127,7 @@ pub struct RegisterRequest {
     pub metadata: Option<serde_json::Value>,
 }
 
+#[cfg(feature = "managed")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PollRequest {
     pub endpoint_id: EndpointIdHex,

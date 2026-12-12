@@ -10,28 +10,24 @@ use hyper_util::rt::TokioIo;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tunnet_common::local_api::{
-    ApiError, ApiErrorCode, AuthLoginRequest, CoreUpdateStatus, DataPlaneStatus,
-    DeviceExpiryRequest, DeviceLabelDeleteRequest, DeviceLabelPatchRequest, DeviceLabelRequest,
-    DeviceTagAddRequest, DeviceTagRemoveRequest, DiagInfo, DirectConnectContactRequest,
-    DirectConnectPendingResponse, DirectConnectRequest, DirectContactResponse,
-    DirectFirewallAddRequest, DirectFirewallPendingResponse, DirectFirewallResponse,
-    DirectInviteRequest, DirectInviteResponse, DirectKeepAliveRequest, DirectNetworkRequest,
-    DirectPendingResponse, DirectPolicyResponse, DirectPolicySetRequest, DnsStatusInfo,
-    JsonPayload, LocalEnrollRequest, LocalEvent, MetaInfo, NetcheckInfo, NetworkCreateRequest,
-    NetworkJoinRequest, NetworkLeaveRequest, NetworkSummary, NetworkUpgradeRequest,
-    NetworksResponse, NodeSummary, OkResponse, PeersResponse, PingEvent, PolicyOpRequest,
-    PostureCheckRequest, ResetRequest, RouteAddRequest, RouteAddedResponse, RoutesInfo,
-    SendAcceptRequest, SendConfigInfo, SendFileRequest, SendRejectRequest, SendSetConfigRequest,
-    ServeInfo, ServeStartRequest, ServesResponse, SshAuthPollRequest, SshAuthPollResponse,
-    SshCastResponse, SshRecordingsResponse, SshSessionsResponse, TransferInfo, TransfersResponse,
-    TunnelInfo, TunnelStartRequest, TunnelsResponse, UpdateRequest, ValidateConfigRequest,
-    format_api_error,
+    ApiError, ApiErrorCode, CoreUpdateStatus, DataPlaneStatus, DiagInfo,
+    DirectConnectContactRequest, DirectConnectPendingResponse, DirectConnectRequest,
+    DirectContactResponse, DirectFirewallAddRequest, DirectFirewallPendingResponse,
+    DirectFirewallResponse, DirectInviteRequest, DirectInviteResponse, DirectKeepAliveRequest,
+    DirectNetworkRequest, DirectPendingResponse, DirectPolicyResponse, DirectPolicySetRequest,
+    DnsStatusInfo, LocalEvent, MetaInfo, NetcheckInfo, NetworkCreateRequest, NetworkJoinRequest,
+    NetworkLeaveRequest, NetworkSummary, NetworksResponse, NodeSummary, OkResponse, PeersResponse,
+    PingEvent, ResetRequest, RouteAddRequest, RouteAddedResponse, RoutesInfo, SendAcceptRequest,
+    SendConfigInfo, SendFileRequest, SendRejectRequest, SendSetConfigRequest, ServeInfo,
+    ServeStartRequest, ServesResponse, SshAuthPollRequest, SshAuthPollResponse, SshCastResponse,
+    SshRecordingsResponse, SshSessionsResponse, TransferInfo, TransfersResponse, TunnelInfo,
+    TunnelStartRequest, TunnelsResponse, UpdateRequest, ValidateConfigRequest, format_api_error,
 };
 
 use crate::transport::{self, default_api_path};
 
 #[derive(Serialize)]
-struct EmptyBody {}
+pub(crate) struct EmptyBody {}
 
 /// HTTP client for the Local Management API (Unix socket / named pipe).
 #[derive(Clone, Debug)]
@@ -575,10 +571,6 @@ impl TunnetClient {
     // Bootstrap / lifecycle (phase-2 stubs on server)
     // -----------------------------------------------------------------------
 
-    pub async fn enroll(&self, body: &LocalEnrollRequest) -> anyhow::Result<OkResponse> {
-        self.post_json("/v1/enroll", body).await
-    }
-
     pub async fn network_create(&self, body: &NetworkCreateRequest) -> anyhow::Result<OkResponse> {
         self.post_json("/v1/networks", body).await
     }
@@ -589,13 +581,6 @@ impl TunnetClient {
 
     pub async fn network_leave(&self, body: &NetworkLeaveRequest) -> anyhow::Result<OkResponse> {
         self.post_json("/v1/networks/leave", body).await
-    }
-
-    pub async fn network_upgrade(
-        &self,
-        body: &NetworkUpgradeRequest,
-    ) -> anyhow::Result<OkResponse> {
-        self.post_json("/v1/networks/upgrade", body).await
     }
 
     pub async fn reset(&self, body: &ResetRequest) -> anyhow::Result<OkResponse> {
@@ -609,14 +594,6 @@ impl TunnetClient {
         self.post_json("/v1/config/validate", body).await
     }
 
-    pub async fn auth_login(&self, body: &AuthLoginRequest) -> anyhow::Result<OkResponse> {
-        self.post_json("/v1/auth/login", body).await
-    }
-
-    pub async fn auth_logout(&self) -> anyhow::Result<OkResponse> {
-        self.post_json("/v1/auth/logout", &EmptyBody {}).await
-    }
-
     pub async fn update(&self, body: &UpdateRequest) -> anyhow::Result<CoreUpdateStatus> {
         self.post_json("/v1/update", body).await
     }
@@ -627,59 +604,6 @@ impl TunnetClient {
 
     pub async fn update_status(&self) -> anyhow::Result<CoreUpdateStatus> {
         self.update_check().await
-    }
-
-    // -----------------------------------------------------------------------
-    // Device metadata
-    // -----------------------------------------------------------------------
-
-    pub async fn device_labels_set(&self, body: &DeviceLabelRequest) -> anyhow::Result<OkResponse> {
-        self.post_json("/v1/device/labels", body).await
-    }
-
-    pub async fn device_labels_patch(
-        &self,
-        body: &DeviceLabelPatchRequest,
-    ) -> anyhow::Result<OkResponse> {
-        self.post_json("/v1/device/labels/patch", body).await
-    }
-
-    pub async fn device_labels_delete(
-        &self,
-        body: &DeviceLabelDeleteRequest,
-    ) -> anyhow::Result<OkResponse> {
-        self.post_json("/v1/device/labels/delete", body).await
-    }
-
-    pub async fn device_tags_add(&self, body: &DeviceTagAddRequest) -> anyhow::Result<OkResponse> {
-        self.post_json("/v1/device/tags", body).await
-    }
-
-    pub async fn device_tags_remove(
-        &self,
-        body: &DeviceTagRemoveRequest,
-    ) -> anyhow::Result<OkResponse> {
-        self.post_json("/v1/device/tags/remove", body).await
-    }
-
-    pub async fn device_expiry(&self, body: &DeviceExpiryRequest) -> anyhow::Result<OkResponse> {
-        self.post_json("/v1/device/expiry", body).await
-    }
-
-    pub async fn posture_status(&self) -> anyhow::Result<JsonPayload> {
-        self.get_json("/v1/posture").await
-    }
-
-    pub async fn posture_check(&self, body: &PostureCheckRequest) -> anyhow::Result<JsonPayload> {
-        self.post_json("/v1/posture/check", body).await
-    }
-
-    pub async fn policy_op(&self, body: &PolicyOpRequest) -> anyhow::Result<JsonPayload> {
-        self.post_json("/v1/policy", body).await
-    }
-
-    pub async fn device_info(&self) -> anyhow::Result<JsonPayload> {
-        self.get_json("/v1/device").await
     }
 
     // -----------------------------------------------------------------------

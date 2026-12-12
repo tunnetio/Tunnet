@@ -19,6 +19,7 @@ use tunnet_core::{CoreNode, CoreNodeConfig};
 use uuid::Uuid;
 
 use crate::accept::AcceptDeps;
+#[cfg(feature = "managed")]
 use crate::actors::control::{ControlPlaneActorArgs, TransportConfig};
 use crate::actors::dataplane::{ActorDataPlaneControl, DataPlaneActorConfig, new_published_plane};
 use crate::actors::presence::PresenceActorArgs;
@@ -104,6 +105,7 @@ pub(crate) async fn start_mesh(
     #[cfg(not(target_os = "android"))]
     let underlay_hosts = {
         let mut hosts = Vec::new();
+        #[cfg(feature = "managed")]
         if let Ok(managed) = persisted.require_managed() {
             hosts.extend(crate::dataplane::underlay_hosts_from_url(
                 &managed.control_url,
@@ -163,7 +165,7 @@ pub(crate) async fn start_mesh(
     let need_multicast = connectivity.enable_mdns || (agent_cfg.effective_service_relay() && lan);
     let multicast = crate::multicast_demand::MulticastLease::request(need_multicast);
 
-    let (node, _pending_control) = CoreNode::bootstrap(
+    let bootstrapped = CoreNode::bootstrap(
         identity.clone(),
         persisted,
         paths.clone(),
@@ -185,7 +187,15 @@ pub(crate) async fn start_mesh(
         },
     )
     .await?;
-    drop(_pending_control);
+    // The ControlPlaneActor owns the control transport; drop the unowned one.
+    #[cfg(feature = "managed")]
+    let node = {
+        let (node, pending_control) = bootstrapped;
+        drop(pending_control);
+        node
+    };
+    #[cfg(not(feature = "managed"))]
+    let node = bootstrapped;
 
     let config_store = node.effective_config.clone();
 
@@ -214,21 +224,8 @@ pub(crate) async fn start_mesh(
             .map(|t| t.trim().trim_start_matches("tag:").to_lowercase())
             .filter(|t| !t.is_empty())
             .collect();
-        if !wanted.is_empty()
-            && let Ok(managed) = node.persisted.require_managed()
-        {
-            match tunnet_core::control::SignedClient::new(
-                managed.control_url.clone(),
-                node.endpoint_id_hex(),
-                node.identity.signing_key.clone(),
-            ) {
-                Ok(client) => {
-                    if let Err(e) = client.patch_device_tags(&wanted, &[]).await {
-                        tracing::warn!(?e, "failed to apply tunnet.toml self tags");
-                    }
-                }
-                Err(e) => tracing::warn!(?e, "signed client for self tags"),
-            }
+        if !wanted.is_empty() {
+            crate::managed::apply_self_tags(&node, &wanted).await;
         }
     }
 
@@ -338,6 +335,7 @@ pub(crate) async fn start_mesh(
     };
 
     // Managed control + posture (absent in Direct mode).
+    #[cfg(feature = "managed")]
     let control_args = if is_direct {
         None
     } else {
@@ -407,6 +405,7 @@ pub(crate) async fn start_mesh(
                 // is logged, never a crash.
                 auto_up: true,
             },
+            #[cfg(feature = "managed")]
             control: control_args,
             #[cfg(feature = "posture")]
             posture: posture_cfg,
@@ -435,6 +434,7 @@ pub(crate) async fn start_mesh(
     };
     let _ = route_ref;
     let dataplane_ref = dataplane_ref.context("dataplane actor missing")?;
+    #[cfg(feature = "managed")]
     if let Some(control) = &children.control_actor {
         control.wait_for_startup().await;
     }
@@ -479,6 +479,7 @@ pub(crate) async fn start_mesh(
             })),
         });
         api_state.send.set_events_tx(api_state.events.clone());
+        #[cfg(feature = "managed")]
         if let Some(link) = &node.control_link {
             link.set_events_tx(api_state.events.clone());
             if link.snapshot().connected {
@@ -631,7 +632,7 @@ pub(crate) async fn start_mesh(
                 cp_tx: None,
                 pool: node.pool.clone(),
                 store: recording_store.clone(),
-                signed: node.signed.clone(),
+                signed: crate::managed::control_client(&node),
                 hostname: hostname.clone(),
                 network_name: network_name.clone(),
             };
@@ -657,27 +658,7 @@ pub(crate) async fn start_mesh(
                 }
             };
             if let Ok(pubkey) = crate::ssh::host_pubkey_openssh(&node.paths) {
-                if let Some(signed) = node.signed.clone() {
-                    let hostname = hostname.clone();
-                    let pubkey = pubkey.clone();
-                    tokio::spawn(async move {
-                        let mut meta = tunnet_core::control::basic_metadata(
-                            &hostname,
-                            env!("CARGO_PKG_VERSION"),
-                            "agent",
-                        );
-                        if let Some(obj) = meta.as_object_mut() {
-                            obj.insert("sshHostKey".into(), serde_json::Value::String(pubkey));
-                        }
-                        match signed
-                            .register(&hostname, env!("CARGO_PKG_VERSION"), Some(meta))
-                            .await
-                        {
-                            Ok(_) => tracing::info!("published SSH host key to control plane"),
-                            Err(e) => tracing::warn!(?e, "failed to publish SSH host key"),
-                        }
-                    });
-                }
+                crate::managed::publish_ssh_host_key(&node, &hostname, &pubkey);
                 for rt in node.direct.values() {
                     if let Err(e) = rt.docs.set_ssh_host_key(&pubkey).await {
                         tracing::warn!(?e, "failed to publish SSH host key to iroh-docs");
@@ -716,7 +697,7 @@ pub(crate) async fn start_mesh(
         #[cfg(feature = "ssh")]
         recording_store: None,
         #[cfg(feature = "ssh")]
-        signed: node.signed.clone(),
+        signed: crate::managed::control_client(&node),
         self_endpoint_id: node.endpoint_id_hex(),
         #[cfg(feature = "ssh")]
         recorder_enabled: args.recorder,

@@ -62,7 +62,7 @@ pub fn spawn_outbound(spawn: OutboundSpawn) -> tokio::task::JoinHandle<()> {
 }
 
 /// Resolve IPv4 underlay pins from a control-plane URL (host literal or hostname skip).
-#[cfg(not(target_os = "android"))]
+#[cfg(all(feature = "managed", not(target_os = "android")))]
 pub fn underlay_hosts_from_url(control_url: &str) -> Vec<std::net::Ipv4Addr> {
     let host = control_url
         .trim()

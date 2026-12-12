@@ -14,13 +14,13 @@ readme = "README.md"
 
 [features]
 default = ["managed"]
-managed = ["tunnet-core/managed"]
+managed = ["tunnet-core/managed", "tunnet-common/managed"]
 direct = ["tunnet-core/direct"]
 send = ["tunnet-core/send", "dep:iroh-blobs"]
 serve = ["tunnet-core/serve"]
 
 [dependencies]
-tunnet-common = { version = "0.9.0", path = "../tunnet-common" }
+tunnet-common = { version = "0.9.0", path = "../tunnet-common", default-features = false }
 tunnet-core = { version = "0.9.0", path = "../tunnet-core", default-features = false }
 
 tokio.workspace = true

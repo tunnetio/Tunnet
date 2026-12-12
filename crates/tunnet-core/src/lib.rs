@@ -63,7 +63,11 @@ pub use routing::{PeerInfo, RoutingTable};
 pub use send::{SendConfig, SendManager, TransferDirection, TransferRecord, TransferStatus};
 #[cfg(feature = "serve")]
 pub use serve::{ServeAcl, ServeManager};
-pub use state::{CliAuthTokens, DirectState, ManagedState, NodeMode, PersistedState, StatePaths};
+#[cfg(feature = "managed")]
+pub use state::ManagedState;
+#[cfg(not(feature = "managed"))]
+pub use state::ManagedStateUnsupported;
+pub use state::{CliAuthTokens, DirectState, NodeMode, PersistedState, StatePaths};
 pub use stream::{
     StreamHandler, StreamProtocolHandler, TUNNEL_STREAM_ALPN, dial_stream, serve_stream_connection,
 };

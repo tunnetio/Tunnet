@@ -17,8 +17,6 @@ use tunnet_common::local_api::LocalEvent;
 use tunnet_common::ws::ClientMsg;
 use tunnet_common::{SEND_ALPN, TUNNEL_ALPN};
 use tunnet_core::Docs;
-#[cfg(feature = "ssh")]
-use tunnet_core::SignedClient;
 use tunnet_core::direct::{
     AUTH_ALPN, AuthCache, CONNECT_ALPN, DOCS_ALPN, DirectAuthority, DocsMembership, FirewallEngine,
     GOSSIP_ALPN, JOIN_ALPN, SharedAuthServerContext, SpoofTracker, run_auth_server,
@@ -46,7 +44,7 @@ pub struct AcceptDeps {
     #[cfg(feature = "ssh")]
     pub recording_store: Option<Arc<RecordingStore>>,
     #[cfg(feature = "ssh")]
-    pub signed: Option<SignedClient>,
+    pub signed: Option<crate::managed::ControlClient>,
     pub self_endpoint_id: String,
     #[cfg(feature = "ssh")]
     pub recorder_enabled: bool,
@@ -471,7 +469,7 @@ struct RecordingHandler {
     enabled: bool,
     store: Option<Arc<RecordingStore>>,
     cp_tx: Option<tokio::sync::mpsc::Sender<ClientMsg>>,
-    signed: Option<SignedClient>,
+    signed: Option<crate::managed::ControlClient>,
     self_endpoint_id: String,
 }
 

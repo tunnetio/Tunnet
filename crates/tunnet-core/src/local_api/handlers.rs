@@ -6,17 +6,14 @@ use std::time::Duration;
 
 use anyhow::Context;
 use tokio::sync::mpsc;
-use tunnet_common::local_api::permissions::{
-    DATA_PLANE_WRITE, EVENTS_READ, LIFECYCLE, SERVE, STATUS_READ, TUNNEL,
-};
+use tunnet_common::local_api::permissions::{EVENTS_READ, LIFECYCLE, STATUS_READ};
 use tunnet_common::local_api::{
-    API_VERSION, ApiError, ApiErrorCode, ControlPlaneStatusInfo, DiagInfo,
-    DirectFirewallPendingResponse, DirectFirewallResponse, DirectFirewallRuleInfo,
-    DirectPendingInfo, DirectPolicyResponse, DnsStatusInfo, ExitNodeRouteInfo, HostnameRouteInfo,
-    LocalEvent, LookupStatusInfo, MetaInfo, NetcheckInfo, NetcheckItem, NetworkSummary,
-    NodeModeApi, NodeSummary, OkResponse, OnDemandStatusInfo, PeerSummary, PingEvent, PingProbe,
-    PingSummary, RoutesInfo, ServeInfo, SshRecordingInfo, SshSessionInfo, SubnetRouteInfo,
-    TransferInfo, TunnelInfo,
+    API_VERSION, ApiError, ApiErrorCode, DiagInfo, DirectFirewallPendingResponse,
+    DirectFirewallResponse, DirectFirewallRuleInfo, DirectPendingInfo, DirectPolicyResponse,
+    DnsStatusInfo, ExitNodeRouteInfo, HostnameRouteInfo, LocalEvent, LookupStatusInfo, MetaInfo,
+    NetcheckInfo, NetcheckItem, NetworkSummary, NodeModeApi, NodeSummary, OkResponse,
+    OnDemandStatusInfo, PeerSummary, PingEvent, PingProbe, PingSummary, RoutesInfo, ServeInfo,
+    SubnetRouteInfo, TransferInfo, TunnelInfo,
 };
 
 use super::auth::PeerIdentity;
@@ -226,22 +223,6 @@ pub(crate) async fn start_serve(
         .await
 }
 
-pub(crate) async fn advertise_subnet_route(
-    state: &LocalApiState,
-    cidr: &str,
-    description: Option<String>,
-) -> anyhow::Result<String> {
-    let managed = state.node.persisted.require_managed()?;
-    let client = crate::control::SignedClient::new(
-        managed.control_url.clone(),
-        state.node.endpoint_id_hex(),
-        state.node.identity.signing_key.clone(),
-    )?;
-    client
-        .create_subnet_route(cidr, description.as_deref())
-        .await
-}
-
 pub(crate) async fn start_tunnel(
     state: &LocalApiState,
     port: u16,
@@ -268,48 +249,16 @@ pub(crate) async fn start_tunnel(
             .await;
     }
 
-    let managed = state.node.persisted.require_managed()?;
-    let client = crate::control::SignedClient::new(
-        managed.control_url.clone(),
-        state.node.endpoint_id_hex(),
-        state.node.identity.signing_key.clone(),
-    )?;
-
-    let created = client
-        .create_tunnel(port, protocol, subdomain, edge)
-        .await
-        .context("control plane create tunnel")?;
-
-    match state
-        .tunnels
-        .start(
-            created.tunnel_id.clone(),
-            &created.edge_endpoint_id,
-            &created.subdomain,
-            &created.public_hostname,
-            created.local_port,
-            &created.protocol,
-            &created.auth_token,
-            created.redirect_rules,
-            None,
-            inspect,
-            inspect_addr,
-        )
-        .await
-    {
-        Ok(info) => {
-            if let Err(e) = client.tunnel_ready(&created.tunnel_id).await {
-                tracing::warn!(?e, "tunnel ready report failed");
-            }
-            Ok(info)
-        }
-        Err(e) => {
-            let _ = client
-                .tunnel_failed(&created.tunnel_id, &e.to_string())
-                .await;
-            Err(e)
-        }
-    }
+    super::managed::start_edge_tunnel(
+        state,
+        port,
+        protocol,
+        edge,
+        subdomain,
+        inspect,
+        inspect_addr,
+    )
+    .await
 }
 
 pub(crate) async fn stop_tunnel(state: &LocalApiState, port: u16) -> anyhow::Result<TunnelInfo> {
@@ -317,17 +266,7 @@ pub(crate) async fn stop_tunnel(state: &LocalApiState, port: u16) -> anyhow::Res
     if info.relay == "local" || state.node.persisted.is_direct() {
         return Ok(info);
     }
-    let Ok(managed) = state.node.persisted.require_managed() else {
-        return Ok(info);
-    };
-    let client = crate::control::SignedClient::new(
-        managed.control_url.clone(),
-        state.node.endpoint_id_hex(),
-        state.node.identity.signing_key.clone(),
-    )?;
-    if let Err(e) = client.tunnel_stopped(&info.id).await {
-        tracing::warn!(?e, "tunnel stopped report failed");
-    }
+    super::managed::report_tunnel_stopped(state, &info.id).await?;
     Ok(info)
 }
 
@@ -350,27 +289,6 @@ pub(crate) fn node_mode(state: &LocalApiState) -> NodeModeApi {
     }
 }
 
-fn control_plane_status(state: &LocalApiState) -> Option<ControlPlaneStatusInfo> {
-    #[cfg(feature = "managed")]
-    {
-        state.node.control_link.as_ref().map(|link| {
-            let s = link.snapshot();
-            ControlPlaneStatusInfo {
-                url: s.url,
-                connected: s.connected,
-                connected_for_secs: s.connected_for_secs,
-                last_change_secs_ago: s.last_change_secs_ago,
-                reconnects: s.reconnects,
-                last_error: s.last_error,
-            }
-        })
-    }
-    #[cfg(not(feature = "managed"))]
-    {
-        None
-    }
-}
-
 fn expiry_fields(state: &LocalApiState) -> (Option<String>, Option<u64>) {
     if let Some(snap) = crate::state::load_snapshot_cache(&state.node.paths)
         && let Some(at) = snap.expires_at
@@ -382,7 +300,7 @@ fn expiry_fields(state: &LocalApiState) -> (Option<String>, Option<u64>) {
     (None, None)
 }
 
-fn firewall_stats_for_network(
+pub(super) fn firewall_stats_for_network(
     state: &LocalApiState,
     network_id: uuid::Uuid,
 ) -> (Option<u64>, Option<usize>) {
@@ -399,7 +317,8 @@ fn firewall_stats_for_network(
         .unwrap_or((None, None))
 }
 
-fn iroh_relay_status(endpoint: &iroh::Endpoint) -> String {
+#[cfg(feature = "managed")]
+pub(super) fn iroh_relay_status(endpoint: &iroh::Endpoint) -> String {
     use iroh::Watcher;
     let mut watcher = endpoint.home_relay_status();
     let statuses = watcher.get();
@@ -529,35 +448,14 @@ pub(crate) fn build_network_summary(
     let (expires_at, expires_in_secs) = expiry_fields(state);
     let control = control_plane_status(state);
 
-    if let Some(managed) = state.node.persisted.as_managed() {
-        if managed.network_id != network_id {
-            return Err(api_err(
-                ApiErrorCode::NotFound,
-                format!("network {network_id} not found"),
-            ));
-        }
-        let relay_status = iroh_relay_status(&state.node.endpoint);
-        let (firewall_drops, conntrack_entries) = firewall_stats_for_network(state, network_id);
-        return Ok(NetworkSummary {
-            network_id: network_id.to_string(),
-            network_name: managed.network_name.clone(),
-            mode: "managed".into(),
-            ip: state.node.self_ipv4.to_string(),
-            role: "managed".into(),
-            peers_total,
-            peers_online,
-            organization_id: Some(managed.organization_id.clone()),
-            control_url: Some(managed.control_url.clone()),
-            management_url: managed.management_url.clone(),
-            dashboard_url: managed.dashboard_url.clone(),
-            firewall_drops,
-            conntrack_entries,
-            relay_status,
-            expires_at,
-            expires_in_secs,
-            keep_alive: Some(pool.keep_alive_global()),
-            control: control.clone(),
-        });
+    if let Some(summary) = super::managed::network_summary(
+        state,
+        network_id,
+        (peers_total, peers_online),
+        (expires_at.clone(), expires_in_secs),
+        control,
+    ) {
+        return summary;
     }
 
     let direct = state
@@ -641,6 +539,7 @@ pub(crate) fn build_node_summary(state: &LocalApiState) -> NodeSummary {
     let od = pool.on_demand_stats();
     let control = control_plane_status(state);
     let networks: Vec<NetworkSummary> = match &state.node.persisted {
+        #[cfg(feature = "managed")]
         crate::state::PersistedState::Managed(m) => {
             vec![
                 build_network_summary(state, m.network_id).unwrap_or_else(|_| NetworkSummary {
@@ -722,37 +621,26 @@ pub(crate) fn build_meta(state: &LocalApiState, peer: &PeerIdentity) -> MetaInfo
         .map(str::to_string)
         .collect();
 
-    if let Some(managed) = state.node.persisted.as_managed() {
-        let ui = &managed.local_ui;
-        if !ui.enabled {
-            permissions.retain(|p| p == STATUS_READ || p == EVENTS_READ);
-        } else {
-            if !ui.allow_disconnect {
-                permissions.retain(|p| p != DATA_PLANE_WRITE);
-            }
-            if !ui.allow_serve {
-                permissions.retain(|p| p != SERVE);
-            }
-            if !ui.allow_tunnel {
-                permissions.retain(|p| p != TUNNEL);
-            }
-        }
-    }
+    super::managed::apply_local_ui_policy(state, &mut permissions);
 
     MetaInfo {
         api_version: API_VERSION,
         daemon_version: state.agent_version.clone(),
         mode: node_mode(state),
-        features: vec![
-            "node".into(),
-            "networks".into(),
-            "events".into(),
-            "dns".into(),
-            "routes".into(),
-            "diag".into(),
-        ],
+        features: meta_features(&["node", "networks", "events", "dns", "routes", "diag"]),
         permissions,
     }
+}
+
+/// `/v1/meta` feature list. `managed` tells clients that the Managed-mode
+/// endpoints (`/v1/enroll`, `/v1/auth/*`, `/v1/device/*`, ...) exist in this
+/// build.
+fn meta_features(base: &[&str]) -> Vec<String> {
+    let mut features: Vec<String> = base.iter().map(|f| f.to_string()).collect();
+    if cfg!(feature = "managed") {
+        features.push("managed".into());
+    }
+    features
 }
 
 pub(crate) fn idle_node_summary(daemon_version: &str) -> NodeSummary {
@@ -777,7 +665,7 @@ pub(crate) fn idle_meta(daemon_version: &str, peer: &PeerIdentity) -> MetaInfo {
         api_version: API_VERSION,
         daemon_version: daemon_version.to_string(),
         mode: NodeModeApi::Idle,
-        features: vec!["node".into(), "events".into()],
+        features: meta_features(&["node", "events"]),
         permissions: peer
             .capabilities()
             .into_iter()
@@ -1057,190 +945,10 @@ pub(crate) fn resolve_peer(
         .or_else(|| node.routes.lookup_endpoint(host))
 }
 
-pub(crate) async fn list_ssh_sessions(
-    state: &LocalApiState,
-    limit: u32,
-    status: Option<&str>,
-) -> anyhow::Result<Vec<SshSessionInfo>> {
-    let raw = state
-        .node
-        .require_signed()?
-        .list_ssh_sessions(limit, status)
-        .await
-        .context("list ssh sessions from control plane")?;
-    let sessions = raw
-        .get("sessions")
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-    let mut out = Vec::with_capacity(sessions.len());
-    for s in sessions {
-        out.push(SshSessionInfo {
-            id: s
-                .get("id")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string(),
-            src_endpoint_id: s
-                .get("srcEndpointId")
-                .or_else(|| s.get("src_endpoint_id"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string(),
-            dst_endpoint_id: s
-                .get("dstEndpointId")
-                .or_else(|| s.get("dst_endpoint_id"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string(),
-            src_hostname: s
-                .get("srcHostname")
-                .or_else(|| s.get("src_hostname"))
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-            dst_hostname: s
-                .get("dstHostname")
-                .or_else(|| s.get("dst_hostname"))
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-            target_user: s
-                .get("targetUser")
-                .or_else(|| s.get("target_user"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string(),
-            status: s
-                .get("status")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string(),
-            recorded: s.get("recorded").and_then(|v| v.as_bool()).unwrap_or(false),
-            started_at: s
-                .get("startedAt")
-                .or_else(|| s.get("started_at"))
-                .map(|v| v.to_string().trim_matches('"').to_string())
-                .unwrap_or_default(),
-            duration_ms: s
-                .get("durationMs")
-                .or_else(|| s.get("duration_ms"))
-                .and_then(|v| v.as_u64()),
-        });
-    }
-    Ok(out)
-}
-
-pub(crate) async fn list_ssh_recordings(
-    state: &LocalApiState,
-    limit: u32,
-) -> anyhow::Result<Vec<SshRecordingInfo>> {
-    let raw = state
-        .node
-        .require_signed()?
-        .list_ssh_recordings(limit)
-        .await
-        .context("list ssh recordings from control plane")?;
-    let recordings = raw
-        .get("recordings")
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default();
-    let mut out = Vec::with_capacity(recordings.len());
-    for r in recordings {
-        out.push(SshRecordingInfo {
-            session_id: r
-                .get("sessionId")
-                .or_else(|| r.get("session_id"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string(),
-            src_hostname: r
-                .get("srcHostname")
-                .or_else(|| r.get("src_hostname"))
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-            dst_hostname: r
-                .get("dstHostname")
-                .or_else(|| r.get("dst_hostname"))
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-            target_user: r
-                .get("targetUser")
-                .or_else(|| r.get("target_user"))
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-            byte_size: r
-                .get("byteSize")
-                .or_else(|| r.get("byte_size"))
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0),
-            created_at: r
-                .get("createdAt")
-                .or_else(|| r.get("created_at"))
-                .map(|v| v.to_string().trim_matches('"').to_string())
-                .unwrap_or_default(),
-            content_sha256: r
-                .get("contentSha256")
-                .or_else(|| r.get("content_sha256"))
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-        });
-    }
-    Ok(out)
-}
-
-pub(crate) async fn get_ssh_cast(
-    state: &LocalApiState,
-    session_id: &str,
-) -> anyhow::Result<(String, String, String)> {
-    let raw = state
-        .node
-        .require_signed()?
-        .get_ssh_recording_cast(session_id)
-        .await
-        .context("fetch ssh recording cast")?;
-    let cast_text = raw
-        .get("castText")
-        .or_else(|| raw.get("cast_text"))
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| anyhow::anyhow!("cast missing"))?
-        .to_string();
-    let content_sha256 = raw
-        .get("contentSha256")
-        .or_else(|| raw.get("content_sha256"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let sid = raw
-        .get("sessionId")
-        .or_else(|| raw.get("session_id"))
-        .and_then(|v| v.as_str())
-        .unwrap_or(session_id)
-        .to_string();
-    Ok((sid, cast_text, content_sha256))
-}
-
-pub(crate) async fn poll_ssh_auth(
-    state: &LocalApiState,
-    challenge_token: &str,
-) -> anyhow::Result<(String, Option<String>)> {
-    let raw = state
-        .node
-        .require_signed()?
-        .poll_ssh_auth(challenge_token)
-        .await
-        .context("poll ssh auth")?;
-    let status = raw
-        .get("status")
-        .and_then(|v| v.as_str())
-        .unwrap_or("failed")
-        .to_string();
-    let proof_token = raw
-        .get("proofToken")
-        .or_else(|| raw.get("proof_token"))
-        .and_then(|v| v.as_str())
-        .map(str::to_string);
-    Ok((status, proof_token))
-}
+use super::managed::control_plane_status;
+pub(crate) use super::managed::{
+    advertise_subnet_route, get_ssh_cast, list_ssh_recordings, list_ssh_sessions, poll_ssh_auth,
+};
 
 pub(crate) fn require_direct_coord<'a>(
     state: &'a LocalApiState,
@@ -1746,6 +1454,21 @@ mod lookup_status_tests {
         assert_eq!(
             status.service_errors["pkarr"], 2,
             "the failing service errors on both lookups"
+        );
+    }
+}
+
+#[cfg(test)]
+mod meta_tests {
+    use super::meta_features;
+
+    #[test]
+    fn meta_advertises_managed_only_in_managed_builds() {
+        let features = meta_features(&["node", "events"]);
+        assert_eq!(&features[..2], ["node", "events"]);
+        assert_eq!(
+            features.iter().any(|f| f == "managed"),
+            cfg!(feature = "managed")
         );
     }
 }

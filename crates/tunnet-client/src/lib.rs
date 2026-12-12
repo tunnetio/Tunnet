@@ -5,6 +5,8 @@
 //! Request and response types live in [`tunnet_common::local_api`].
 
 mod client;
+#[cfg(feature = "managed")]
+mod managed;
 mod transport;
 
 pub use client::TunnetClient;

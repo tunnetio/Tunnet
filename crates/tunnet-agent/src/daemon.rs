@@ -28,6 +28,7 @@ pub struct DaemonCli {
 pub struct RunArgs {
     #[arg(long, env = "TUNNET_IFNAME", default_value = "tunnet0")]
     pub ifname: String,
+    #[cfg(feature = "managed")]
     #[arg(long, env = "TUNNET_POLL_SECS", default_value_t = 30)]
     pub poll_secs: u64,
     #[arg(long, env = "TUNNET_METRICS_BIND", default_value = "127.0.0.1:9100")]
@@ -186,6 +187,7 @@ fn agent_config(args: RunArgs, paths: &StatePaths) -> crate::runtime::AgentConfi
         state_dir: paths.root().to_path_buf(),
         hostname,
         ifname: args.ifname,
+        #[cfg(feature = "managed")]
         poll_secs: args.poll_secs,
         metrics_bind: args.metrics_bind,
         disable_gossip: args.disable_gossip,

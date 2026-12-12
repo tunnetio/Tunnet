@@ -47,7 +47,7 @@ pub struct MachineSetExpiryArgs {
 pub async fn run_labels(command: LabelsCommand, state_dir: Option<&str>) -> anyhow::Result<()> {
     match command {
         LabelsCommand::Set(args) => {
-            crate::cmds_bootstrap::device_labels_set(&args.pairs, state_dir).await
+            crate::cmds_managed::device_labels_set(&args.pairs, state_dir).await
         }
         LabelsCommand::Get => {
             let client = crate::cmds::ipc_or_err(state_dir).await?;
@@ -62,7 +62,7 @@ pub async fn run_labels(command: LabelsCommand, state_dir: Option<&str>) -> anyh
             Ok(())
         }
         LabelsCommand::Delete(args) => {
-            crate::cmds_bootstrap::device_labels_delete(&args.key, state_dir).await
+            crate::cmds_managed::device_labels_delete(&args.key, state_dir).await
         }
     }
 }
@@ -85,9 +85,9 @@ pub async fn run_tags(command: TagCommand, state_dir: Option<&str>) -> anyhow::R
             print_tags(&tags);
             Ok(())
         }
-        TagCommand::Add(args) => crate::cmds_bootstrap::device_tags_add(&args.tag, state_dir).await,
+        TagCommand::Add(args) => crate::cmds_managed::device_tags_add(&args.tag, state_dir).await,
         TagCommand::Remove(args) => {
-            crate::cmds_bootstrap::device_tags_remove(&args.tag, state_dir).await
+            crate::cmds_managed::device_tags_remove(&args.tag, state_dir).await
         }
     }
 }
@@ -95,7 +95,7 @@ pub async fn run_tags(command: TagCommand, state_dir: Option<&str>) -> anyhow::R
 pub async fn run_machine(command: MachineCommand, state_dir: Option<&str>) -> anyhow::Result<()> {
     match command {
         MachineCommand::SetExpiry(args) => {
-            crate::cmds_bootstrap::device_expiry(&args.duration, state_dir).await
+            crate::cmds_managed::device_expiry(&args.duration, state_dir).await
         }
     }
 }

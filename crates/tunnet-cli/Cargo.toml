@@ -9,6 +9,12 @@ publish = false
 name = "tunnet"
 path = "src/main.rs"
 
+[features]
+default = ["managed"]
+# Managed-mode commands: enroll, login/logout, labels, tag, machine, posture,
+# policy, upgrade-to-managed.
+managed = ["tunnet-core/managed", "tunnet-client/managed"]
+
 [dependencies]
 tunnet-common.workspace = true
 tunnet-client.workspace = true
@@ -24,7 +30,7 @@ tracing-subscriber.workspace = true
 dotenvy.workspace = true
 reqwest = { workspace = true, default-features = false, features = ["json", "rustls"] }
 uuid = { workspace = true, features = ["serde", "v4"] }
-tunnet-core = { version = "0.9.0", path = "../tunnet-core" }
+tunnet-core = { version = "0.9.0", path = "../tunnet-core", default-features = false }
 tunnet-update = { version = "0.9.0", path = "../tunnet-update" }
 semver.workspace = true
 

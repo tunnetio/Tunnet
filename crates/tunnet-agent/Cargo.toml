@@ -8,12 +8,11 @@ publish = false
 [[bin]]
 name = "tunnetd"
 path = "src/main.rs"
-required-features = ["daemon"]
+required-features = ["daemon-base"]
 
 [dependencies]
 tunnet-common.workspace = true
 tunnet-core = { path = "../tunnet-core", default-features = false, features = [
-  "managed",
   "direct",
   "dns",
   "send",
@@ -100,12 +99,15 @@ windows-sys = { version = "0.61", features = [
 
 [features]
 default = ["daemon"]
+# Control-plane (Managed mode) integration: enrollment, cloud sync, login,
+# device commands. Without it the agent runs Direct mode only.
+managed = ["tunnet-core/managed", "tunnet-common/managed", "tunnet-client?/managed"]
 ssh = ["dep:russh", "dep:russh-sftp", "dep:rusqlite"]
 updater = ["dep:tunnet-update", "dep:semver", "dep:zip", "dep:tar", "dep:flate2"]
 metrics-serve = ["dep:metrics-exporter-prometheus"]
 host-dns = ["dep:osdns"]
-posture = ["dep:tunnet-posture"]
-policy = ["dep:tunnet-policy-engine"]
+posture = ["managed", "dep:tunnet-posture"]
+policy = ["managed", "dep:tunnet-policy-engine"]
 local-api = [
   "tunnet-core/local_api",
   "tunnet-core/serve",
@@ -114,13 +116,14 @@ local-api = [
   "dep:tunnet-client",
   "dep:clap",
 ]
-daemon = [
+# The full `tunnetd`, as shipped.
+daemon = ["daemon-base", "host-dns", "managed", "posture", "policy"]
+# `tunnetd` without host DNS integration or Managed mode. Add `host-dns` for
+# a Direct-only daemon that manages the host resolver.
+daemon-base = [
   "ssh",
   "updater",
   "metrics-serve",
-  "host-dns",
-  "posture",
-  "policy",
   "local-api",
   "dep:tunnet-service",
   "dep:tracing-subscriber",

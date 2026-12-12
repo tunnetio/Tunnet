@@ -12,6 +12,11 @@ keywords = ["tunnet", "mesh", "vpn", "p2p", "client"]
 categories = ["network-programming", "api-bindings"]
 readme = "README.md"
 
+[features]
+default = ["managed"]
+# Client methods for the Managed-only Local API endpoints.
+managed = ["tunnet-common/managed"]
+
 [dependencies]
 tunnet-common.workspace = true
 anyhow.workspace = true

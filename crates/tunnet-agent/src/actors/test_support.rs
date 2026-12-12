@@ -15,6 +15,7 @@ pub async fn test_node() -> (tunnet_core::CoreNode, tempfile::TempDir) {
         .await
         .expect("bind test endpoint");
     let routes = tunnet_core::RoutingTable::new();
+    #[cfg(feature = "managed")]
     let revisions = Arc::new(tunnet_core::sync::ManagedRevisions::new(1, 1));
     let acl = tunnet_core::AclEngine::new(
         tunnet_core::SelfIdentity {
@@ -53,6 +54,7 @@ pub async fn test_node() -> (tunnet_core::CoreNode, tempfile::TempDir) {
         effective_config: tunnet_core::EffectiveConfigStore::new(),
         routes: routes.clone(),
         acl,
+        #[cfg(feature = "managed")]
         revisions,
         self_ipv4: "10.9.0.1".parse().unwrap(),
         paths,
@@ -61,7 +63,9 @@ pub async fn test_node() -> (tunnet_core::CoreNode, tempfile::TempDir) {
         #[cfg(feature = "local-api")]
         tunnels: tunnet_core::TunnelManager::new(pool),
         send,
+        #[cfg(feature = "managed")]
         signed: None,
+        #[cfg(feature = "managed")]
         control_link: None,
         direct_auth: None,
         direct: HashMap::new(),

@@ -14,9 +14,9 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use tunnet_common::local_api::permissions::{EVENTS_READ, LIFECYCLE, STATUS_READ};
 use tunnet_common::local_api::{
-    ApiError, ApiErrorCode, AuthLoginRequest, LocalEnrollRequest, MetaInfo, NetworkCreateRequest,
-    NetworkJoinRequest, NetworkLeaveRequest, NetworkUpgradeRequest, NodeSummary, OkResponse,
-    ResetRequest, UpdateRequest, ValidateConfigRequest,
+    ApiError, ApiErrorCode, MetaInfo, NetworkCreateRequest, NetworkJoinRequest,
+    NetworkLeaveRequest, NodeSummary, OkResponse, ResetRequest, UpdateRequest,
+    ValidateConfigRequest,
 };
 
 use super::auth::PeerIdentity;
@@ -33,21 +33,19 @@ pub struct BootstrapApiState {
 type ApiState = BootstrapApiState;
 
 pub fn bootstrap_app(state: ApiState) -> Router {
-    Router::new()
+    let router = Router::new()
         .route("/v1/meta", get(idle_meta))
         .route("/v1/node", get(idle_node))
         .route("/v1/events", get(idle_events))
-        .route("/v1/enroll", post(enroll))
         .route("/v1/networks", post(network_create))
         .route("/v1/networks/join", post(network_join))
         .route("/v1/networks/leave", post(network_leave))
-        .route("/v1/networks/upgrade", post(network_upgrade))
         .route("/v1/reset", post(reset))
         .route("/v1/config/validate", post(validate_config))
-        .route("/v1/auth/login", post(auth_login))
-        .route("/v1/auth/logout", post(auth_logout))
-        .route("/v1/update", get(update_check).post(update))
-        .with_state(state)
+        .route("/v1/update", get(update_check).post(update));
+    #[cfg(feature = "managed")]
+    let router = router.merge(managed_routes::routes());
+    router.with_state(state)
 }
 
 fn api_status(code: &ApiErrorCode) -> StatusCode {
@@ -122,15 +120,6 @@ async fn idle_events(
     Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
 }
 
-async fn enroll(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<LocalEnrollRequest>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_cap(LIFECYCLE)?;
-    Ok(Json(state.bootstrap.enroll(body).await?))
-}
-
 async fn network_create(
     Extension(peer): Extension<PeerIdentity>,
     State(state): State<ApiState>,
@@ -158,15 +147,6 @@ async fn network_leave(
     Ok(Json(state.bootstrap.network_leave(body).await?))
 }
 
-async fn network_upgrade(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<NetworkUpgradeRequest>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_cap(LIFECYCLE)?;
-    Ok(Json(state.bootstrap.network_upgrade(body).await?))
-}
-
 async fn reset(
     Extension(peer): Extension<PeerIdentity>,
     State(state): State<ApiState>,
@@ -185,23 +165,6 @@ async fn validate_config(
     Ok(Json(state.bootstrap.validate_config(body).await?))
 }
 
-async fn auth_login(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-    Json(body): Json<AuthLoginRequest>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_cap(STATUS_READ)?;
-    Ok(Json(state.bootstrap.auth_login(body).await?))
-}
-
-async fn auth_logout(
-    Extension(peer): Extension<PeerIdentity>,
-    State(state): State<ApiState>,
-) -> ApiResult<Json<OkResponse>> {
-    peer.require_cap(STATUS_READ)?;
-    Ok(Json(state.bootstrap.auth_logout().await?))
-}
-
 async fn update_check(
     Extension(peer): Extension<PeerIdentity>,
     State(state): State<ApiState>,
@@ -217,4 +180,54 @@ async fn update(
 ) -> ApiResult<Json<tunnet_common::local_api::CoreUpdateStatus>> {
     peer.require_elevated()?;
     Ok(Json(state.bootstrap.update(body).await?))
+}
+
+/// Control-plane (Managed mode) endpoints.
+#[cfg(feature = "managed")]
+mod managed_routes {
+    use super::*;
+    use tunnet_common::local_api::{AuthLoginRequest, LocalEnrollRequest, NetworkUpgradeRequest};
+
+    pub(super) fn routes() -> Router<ApiState> {
+        Router::new()
+            .route("/v1/enroll", post(enroll))
+            .route("/v1/networks/upgrade", post(network_upgrade))
+            .route("/v1/auth/login", post(auth_login))
+            .route("/v1/auth/logout", post(auth_logout))
+    }
+
+    async fn enroll(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<LocalEnrollRequest>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_cap(LIFECYCLE)?;
+        Ok(Json(state.bootstrap.enroll(body).await?))
+    }
+
+    async fn network_upgrade(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<NetworkUpgradeRequest>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_cap(LIFECYCLE)?;
+        Ok(Json(state.bootstrap.network_upgrade(body).await?))
+    }
+
+    async fn auth_login(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+        Json(body): Json<AuthLoginRequest>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_cap(STATUS_READ)?;
+        Ok(Json(state.bootstrap.auth_login(body).await?))
+    }
+
+    async fn auth_logout(
+        Extension(peer): Extension<PeerIdentity>,
+        State(state): State<ApiState>,
+    ) -> ApiResult<Json<OkResponse>> {
+        peer.require_cap(STATUS_READ)?;
+        Ok(Json(state.bootstrap.auth_logout().await?))
+    }
 }

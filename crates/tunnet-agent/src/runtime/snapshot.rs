@@ -250,12 +250,14 @@ pub(crate) fn with_error(mut snap: AgentSnapshot, err: &AgentError) -> AgentSnap
     snap
 }
 
+#[cfg_attr(not(feature = "managed"), allow(unused_variables))]
 pub(crate) fn membership_from_persisted(
     persisted: &PersistedState,
     self_ipv4: Option<std::net::Ipv4Addr>,
     peers: &[AgentPeer],
 ) -> (AgentMode, Vec<AgentNetwork>) {
     match persisted {
+        #[cfg(feature = "managed")]
         PersistedState::Managed(m) => {
             let (total, online) = peer_counts(peers, &m.network_id.to_string());
             (

@@ -24,6 +24,7 @@ use tunnet_common::local_api::LocalEvent;
 use tunnet_core::CoreNode;
 use tunnet_core::local_api::DataPlaneStatusSnapshot;
 
+#[cfg(feature = "managed")]
 use super::control::{ControlPlaneActor, ControlPlaneActorArgs};
 use super::dataplane::{
     DataPlaneActor, DataPlaneActorArgs, DataPlaneActorConfig, PublishedPlane, ShutdownPlane,
@@ -161,6 +162,7 @@ pub struct PostureSpawnConfig {
 #[derive(Clone)]
 pub struct AgentSupervisorArgs {
     pub dataplane: DataPlaneSupervisorArgs,
+    #[cfg(feature = "managed")]
     pub control: Option<ControlPlaneActorArgs>,
     #[cfg(feature = "posture")]
     pub posture: Option<PostureSpawnConfig>,
@@ -171,6 +173,7 @@ pub struct AgentSupervisorArgs {
 
 pub struct AgentSupervisor {
     dataplane_sup: Option<ActorRef<DataPlaneSupervisor>>,
+    #[cfg(feature = "managed")]
     control_actor: Option<ActorRef<ControlPlaneActor>>,
     #[cfg(feature = "posture")]
     posture_actor: Option<ActorRef<PostureActor>>,
@@ -205,6 +208,7 @@ impl Actor for AgentSupervisor {
 
         // Control needs the ssh registry ref; patch args with the supervised one.
         // Spawned before posture so posture reports can forward through it.
+        #[cfg(feature = "managed")]
         let control_actor = if let Some(c) = args.control.clone() {
             #[cfg(feature = "ssh")]
             let mut c = c;
@@ -244,6 +248,7 @@ impl Actor for AgentSupervisor {
 
         // Wire late-bound subsystem refs into the control actor. Refs stay
         // valid across supervised restarts (restart is in place).
+        #[cfg(feature = "managed")]
         if let Some(control) = &control_actor {
             #[cfg(feature = "posture")]
             use super::control::SetPostureActor;
@@ -288,6 +293,7 @@ impl Actor for AgentSupervisor {
 
         Ok(Self {
             dataplane_sup: Some(dataplane_sup),
+            #[cfg(feature = "managed")]
             control_actor,
             #[cfg(feature = "posture")]
             posture_actor,
@@ -304,10 +310,14 @@ impl Actor for AgentSupervisor {
         _actor_ref: WeakActorRef<Self>,
         _reason: ActorStopReason,
     ) -> Result<(), Self::Error> {
-        use super::control::ShutdownControl;
         // Reverse dependency order with bounded waits; abort only as fallback.
+        #[cfg(feature = "managed")]
         if let Some(c) = self.control_actor.take() {
-            let _ = tokio::time::timeout(Duration::from_secs(10), c.ask(ShutdownControl)).await;
+            let _ = tokio::time::timeout(
+                Duration::from_secs(10),
+                c.ask(super::control::ShutdownControl),
+            )
+            .await;
             let _ = c.stop_gracefully().await;
             c.wait_for_shutdown().await;
         }
@@ -350,6 +360,7 @@ pub struct GetAgentChildren;
 #[allow(dead_code)]
 pub struct AgentChildren {
     pub dataplane_sup: Option<ActorRef<DataPlaneSupervisor>>,
+    #[cfg(feature = "managed")]
     pub control_actor: Option<ActorRef<ControlPlaneActor>>,
     #[cfg(feature = "posture")]
     pub posture_actor: Option<ActorRef<PostureActor>>,
@@ -368,6 +379,7 @@ impl Message<GetAgentChildren> for AgentSupervisor {
     ) -> Self::Reply {
         AgentChildren {
             dataplane_sup: self.dataplane_sup.clone(),
+            #[cfg(feature = "managed")]
             control_actor: self.control_actor.clone(),
             #[cfg(feature = "posture")]
             posture_actor: self.posture_actor.clone(),
@@ -697,6 +709,7 @@ mod tests {
                 initial_generation: 0,
                 auto_up: false,
             },
+            #[cfg(feature = "managed")]
             control: None,
             #[cfg(feature = "posture")]
             posture: None,

@@ -16,6 +16,10 @@ name = "tunnet_mobile"
 # the JVM-free session logic without linking against a JVM.
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["managed"]
+managed = ["tunnet-agent/managed"]
+
 [dependencies]
 tunnet-agent = { path = "../tunnet-agent", default-features = false }
 

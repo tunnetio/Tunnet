@@ -4,7 +4,7 @@ use anyhow::Context;
 use clap::{Args, Subcommand};
 use tunnet_common::local_api::{
     DirectFirewallAddRequest, DirectInviteRequest, DirectKeepAliveRequest, DirectPolicySetRequest,
-    NetworkCreateRequest, NetworkJoinRequest, NetworkLeaveRequest, NetworkUpgradeRequest,
+    NetworkCreateRequest, NetworkJoinRequest, NetworkLeaveRequest,
 };
 
 use crate::cmds::ipc_or_err;
@@ -102,18 +102,6 @@ pub enum PolicyCommand {
     Show,
     Set { file: String },
     Clear,
-}
-
-#[derive(Args, Debug)]
-pub struct UpgradeArgs {
-    #[arg(
-        long,
-        env = "CONTROL_PLANE_URL",
-        default_value = "http://127.0.0.1:8080"
-    )]
-    pub control_url: String,
-    #[arg(long, env = "TUNNET_ENROLL_TOKEN")]
-    pub token: Option<String>,
 }
 
 #[derive(Args, Debug)]
@@ -379,18 +367,6 @@ pub async fn run_keep_alive(args: KeepAliveArgs, state_dir: Option<&str>) -> any
         enable: !args.off,
     };
     let resp = client.direct_keep_alive(&body).await?;
-    println!("{}", resp.message);
-    Ok(())
-}
-
-pub async fn run_upgrade(args: UpgradeArgs, state_dir: Option<&str>) -> anyhow::Result<()> {
-    tunnet_service::ensure_admin()?;
-    let client = ipc_or_err(state_dir).await?;
-    let body = NetworkUpgradeRequest {
-        control_url: args.control_url,
-        token: args.token,
-    };
-    let resp = client.network_upgrade(&body).await?;
     println!("{}", resp.message);
     Ok(())
 }
