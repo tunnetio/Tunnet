@@ -2,24 +2,24 @@
 
 #[cfg(any(target_os = "macos", windows))]
 use anyhow::Context;
-#[cfg(any(
-    target_os = "linux",
-    target_os = "macos",
-    windows,
-    target_os = "android"
-))]
 use anyhow::bail;
 use hkdf::Hkdf;
 use sha2::Sha256;
 
 const INFO: &[u8] = b"tunnet-state-enc-v1";
 
-#[cfg_attr(target_os = "android", allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", windows)),
+    allow(dead_code)
+)]
 #[derive(Clone)]
 pub(super) struct StableMachineId(String);
 
 impl StableMachineId {
-    #[cfg_attr(target_os = "android", allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "macos", windows)),
+        allow(dead_code)
+    )]
     pub(super) fn new(value: impl Into<String>) -> Self {
         Self(value.into())
     }
@@ -29,7 +29,10 @@ pub fn derive_wrap_key(salt: &[u8]) -> anyhow::Result<[u8; 32]> {
     derive_wrap_key_for_machine(&read_machine_id()?, salt)
 }
 
-#[cfg_attr(target_os = "android", allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", windows)),
+    allow(dead_code)
+)]
 pub(super) fn derive_wrap_key_for_machine(
     machine_id: &StableMachineId,
     salt: &[u8],
@@ -101,17 +104,12 @@ fn read_machine_id() -> anyhow::Result<StableMachineId> {
         }
         bail!("MachineGuid not found");
     }
-    #[cfg(target_os = "android")]
+    // A constant would make the wrapping key public, so refuse instead.
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
-        bail!("derived sealing is not available on Android");
-    }
-    #[cfg(not(any(
-        target_os = "linux",
-        target_os = "macos",
-        windows,
-        target_os = "android"
-    )))]
-    {
-        Ok(StableMachineId::new("unknown-machine"))
+        bail!(
+            "derived sealing needs a stable machine id, which this platform does not provide; \
+             set TUNNET_NO_ENCRYPT_STATE=1 to store state unencrypted"
+        );
     }
 }

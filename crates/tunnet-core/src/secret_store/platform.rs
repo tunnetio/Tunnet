@@ -5,7 +5,7 @@ use anyhow::bail;
 
 /// Prefer the strongest available local seal.
 pub fn best_tier() -> SealTier {
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     {
         SealTier::Keystore
     }
@@ -17,7 +17,7 @@ pub fn best_tier() -> SealTier {
     {
         SealTier::Keychain
     }
-    #[cfg(not(any(windows, target_os = "macos", target_os = "android")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "android", target_os = "ios")))]
     {
         // Full TSS TPM seal is not wired yet; derived is the portable Linux tier.
         SealTier::Derived
