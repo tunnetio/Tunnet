@@ -173,6 +173,31 @@ pub fn save_secrets(
     seal_secrets(paths, secrets, tier)
 }
 
+/// Confirms secrets can be sealed under `policy`, for callers about to do
+/// something irreversible first, such as registering an identity with a
+/// control plane. Keystore and Derived are probed: the host supplies the
+/// Keystore sealer and it can be missing, and Derived needs a machine id the
+/// platform may not provide. Both probes have no side effects, unlike storing
+/// a key in the Keychain.
+pub fn check_seal(policy: SealPolicy) -> anyhow::Result<SealTier> {
+    let tier = policy.pick_tier();
+    check_tier(tier)?;
+    Ok(tier)
+}
+
+fn check_tier(tier: SealTier) -> anyhow::Result<()> {
+    match tier {
+        SealTier::Keystore => {
+            sealer::wrap_with_platform(&[0; 32]).map_err(anyhow::Error::new)?;
+        }
+        SealTier::Derived => {
+            derived::derive_wrap_key(&random_salt())?;
+        }
+        SealTier::Plaintext | SealTier::Keychain | SealTier::Tpm => {}
+    }
+    Ok(())
+}
+
 fn seal_secrets(
     paths: &StatePaths,
     secrets: &AgentSecrets,
@@ -720,6 +745,21 @@ mod tests {
         err.downcast_ref::<SealError>()
             .unwrap_or_else(|| panic!("expected SealError, got {err:#}"))
             .kind
+    }
+
+    #[test]
+    fn keystore_check_needs_a_working_sealer() {
+        let _guard = SEALER_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clear_platform_sealer();
+        let err = check_tier(SealTier::Keystore).unwrap_err();
+        assert_eq!(seal_kind(err), SealErrorKind::NotInstalled);
+        drop(_guard);
+
+        let sealer = std::sync::Arc::new(MemorySealer { key: [9u8; 32] });
+        with_sealer(sealer, || check_tier(SealTier::Keystore).unwrap());
+        check_tier(SealTier::Plaintext).unwrap();
+        // This host has a machine id, so the Derived probe succeeds.
+        check_tier(SealTier::Derived).unwrap();
     }
 
     #[test]
