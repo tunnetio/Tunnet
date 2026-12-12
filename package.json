@@ -4,8 +4,7 @@
   "packageManager": "bun@1.4.2",
   "workspaces": [
     "apps/*",
-    "packages/*",
-    "crates/tunnet-node-napi"
+    "packages/*"
   ],
   "scripts": {
     "management:dev": "bun --env-file=.env --filter @tunnet/management dev",
