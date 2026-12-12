@@ -85,8 +85,7 @@ fn paths(state_dir: Option<&str>) -> StatePaths {
 
 fn hostname_arg(explicit: Option<String>) -> String {
     explicit
-        .or_else(|| std::env::var("HOSTNAME").ok())
-        .or_else(|| std::env::var("COMPUTERNAME").ok())
+        .or_else(crate::runtime::default_hostname)
         .unwrap_or_else(|| "tunnet-node".into())
 }
 
