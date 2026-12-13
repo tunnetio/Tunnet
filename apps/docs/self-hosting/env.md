@@ -24,6 +24,7 @@ The management server derives the control plane admin API URL from `CONTROL_PLAN
 | `TUNNET_SERVICE_SECRET` | Internal API shared secret (management ↔ control) | `a-long-random-string-at-least-32-characters` |
 | `TUNNET_AUDIT_HMAC_KEY` | Audit integrity key (32+ chars) | `another-long-random-string-at-least-32-chars` |
 | `TUNNET_LICENSE` | Optional commercial license certificate | `/etc/tunnet/license.json` |
+| `TUNNET_SSO_TRUSTED_ORIGINS` | Management: comma-separated origins (wildcards allowed) trusted for SSO. Needed to add the first provider of an IdP, since the issuer and every endpoint in its discovery document must be trusted. Like the origins of saved providers, they are also trusted as sign-in redirect targets, so list exact hosts | `https://accounts.google.com,https://oauth2.googleapis.com,https://openidconnect.googleapis.com,https://www.googleapis.com` |
 
 ## Agent (`tunnet`)
 
