@@ -290,7 +290,7 @@
       "devDependencies": {
         "@tunnet/api": "workspace:*",
         "@tunnet/db": "workspace:*",
-        "@tunnet/sdk": "^0.3.0",
+        "@tunnet/sdk": "^0.10.1",
         "argon2": "^0.45.1",
         "drizzle-orm": "^0.45.3",
       },
@@ -1324,9 +1324,23 @@
 
     "@tunnet/policy-engine": ["@tunnet/policy-engine@workspace:packages/policy-engine"],
 
-    "@tunnet/sdk": ["@tunnet/sdk@0.3.0", "", { "optionalDependencies": { "@tunnet/sdk-darwin-arm64": "0.3.0", "@tunnet/sdk-darwin-x64": "0.3.0", "@tunnet/sdk-linux-arm64-gnu": "0.3.0", "@tunnet/sdk-linux-arm64-musl": "0.3.0", "@tunnet/sdk-linux-x64-gnu": "0.3.0", "@tunnet/sdk-linux-x64-musl": "0.3.0", "@tunnet/sdk-win32-arm64-msvc": "0.3.0", "@tunnet/sdk-win32-x64-msvc": "0.3.0" } }, "sha512-ZoCSCL1f56yfQIQO7sj7fqGbhqi2WNYOX7WATmaPgtXtzyJ64S2nfZ07MSdLk6YDI4LgBxKBPV5jJoAxgUXECA=="],
+    "@tunnet/sdk": ["@tunnet/sdk@0.10.1", "", { "optionalDependencies": { "@tunnet/sdk-darwin-arm64": "0.10.1", "@tunnet/sdk-linux-arm64-gnu": "0.10.1", "@tunnet/sdk-linux-arm64-musl": "0.10.1", "@tunnet/sdk-linux-x64-gnu": "0.10.1", "@tunnet/sdk-linux-x64-musl": "0.10.1", "@tunnet/sdk-win32-arm64-msvc": "0.10.1", "@tunnet/sdk-win32-x64-msvc": "0.10.1" } }, "sha512-HCqyAd2P2K4rfkwZhGst/zgy0+cN5rDyKxdqEp4XvbwZzmNxwoUs26+Rs/wExP+1E+L9fVTeFyQpGeRpkHBH0A=="],
+
+    "@tunnet/sdk-darwin-arm64": ["@tunnet/sdk-darwin-arm64@0.10.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-aRoFb9DI2U7bej6AIPy54htVIP07+NivAAMb17rnr/nX5KCvptrYit9HOoeKzu0f2PAd9/zDSrSzXCXl+27UPQ=="],
 
     "@tunnet/sdk-integration": ["@tunnet/sdk-integration@workspace:packages/sdk-integration"],
+
+    "@tunnet/sdk-linux-arm64-gnu": ["@tunnet/sdk-linux-arm64-gnu@0.10.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-mlKYPpXnSgBtVVz8LWqCzzyXP8drqywIvwBYxN5TeBZYbdTPt0ZMCGuwNJJd/qhY9m3/iblTyzz2Zv8vBzvfeQ=="],
+
+    "@tunnet/sdk-linux-arm64-musl": ["@tunnet/sdk-linux-arm64-musl@0.10.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-6EGIdoe7m3IMqtAaDKkee52K89LdLuMeVRp988GWFoEU8lD6Iiv8JBDEAvWPcwJMJDMQpfI0yyfATeRPmA0a2Q=="],
+
+    "@tunnet/sdk-linux-x64-gnu": ["@tunnet/sdk-linux-x64-gnu@0.10.1", "", { "os": "linux", "cpu": "x64" }, "sha512-KNusFI7r2Jv5ljnfLbGaYxv6aWR+iwgMNGE7eM3byopKf/n5YxgPIrigGviVn01dkzVJeyKvkYHa/E06V5rPzg=="],
+
+    "@tunnet/sdk-linux-x64-musl": ["@tunnet/sdk-linux-x64-musl@0.10.1", "", { "os": "linux", "cpu": "x64" }, "sha512-2bNQz7s0EFMoy9zqVJu2M9/GcSRZm2cUwesG/ficvEuHK29ne56ULjW71AWnu5+Pi5u/jzE94FbmypLuN5dLyw=="],
+
+    "@tunnet/sdk-win32-arm64-msvc": ["@tunnet/sdk-win32-arm64-msvc@0.10.1", "", { "os": "win32", "cpu": "arm64" }, "sha512-MmAniuTchL/qGcq7/2HsX5tepIN3GbxxIr44FzBGyxvcO/KTozWHHUViHCXYKrudiqkSr/iekOh3ezyqCnD43g=="],
+
+    "@tunnet/sdk-win32-x64-msvc": ["@tunnet/sdk-win32-x64-msvc@0.10.1", "", { "os": "win32", "cpu": "x64" }, "sha512-E9Y8UiXKhrM9CHrXBpYNXXzj5zL+mXtbaERQhJszGdErNgM3DsGi6sUReQk9A46XPqOT4jWVmCVvJUqmXV7aqg=="],
 
     "@tunnet/ui": ["@tunnet/ui@workspace:packages/ui"],
 
