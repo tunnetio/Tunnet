@@ -12,6 +12,8 @@ cd Tunnet
 # Set secrets (or use the defaults for local development)
 export TUNNET_SERVICE_SECRET="$(openssl rand -base64 32)"
 export BETTER_AUTH_SECRET="$(openssl rand -base64 32)"
+# Tunnet Serve's CA key, in a private .env (chmod 600 .env): for a new database,
+# TUNNET_CA_ENCRYPTION_KEY=<output of openssl rand -hex 32>; for an existing one, its original key (see below)
 
 # Start everything
 docker compose up -d
@@ -43,12 +45,13 @@ The React SPA built with Vite and served via a Nitro server on **port 3000** ins
 
 ## Environment variables
 
-The `docker-compose.yml` sets sensible defaults for local development. For production, you **must** change the following:
+The `docker-compose.yml` sets sensible defaults for local development, except `TUNNET_CA_ENCRYPTION_KEY`, which has none. For production, you **must** change the following:
 
 | Variable | Where | What to do |
 |----------|-------|------------|
 | `TUNNET_SERVICE_SECRET` | control, management | Set to a random string of at least 32 characters. Must match on both services. |
 | `BETTER_AUTH_SECRET` | management | Set to a random string of at least 32 characters. |
+| `TUNNET_CA_ENCRYPTION_KEY` | control, management | 32 random bytes (`openssl rand -hex 32`). Must match on both services and stay the same: changing it makes stored Serve CA keys unreadable. |
 | `POSTGRES_PASSWORD` | postgres | Change from the default `tunnet`. |
 | `DASHBOARD_URL` | management, dashboard, control | Public dashboard URL (CORS, OAuth, SSH browser auth). |
 | `MANAGEMENT_URL` | management, dashboard | Public management API URL. |
@@ -59,7 +62,10 @@ You can set these in a `.env` file next to `docker-compose.yml`:
 ```env
 TUNNET_SERVICE_SECRET=your-random-secret-here-at-least-32-chars
 BETTER_AUTH_SECRET=another-random-secret-here-at-least-32-chars
+TUNNET_CA_ENCRYPTION_KEY=<output of openssl rand -hex 32>
 ```
+
+`TUNNET_CA_ENCRYPTION_KEY` belongs in `.env`: generate it once with `openssl rand -hex 32`, keep the file private (`chmod 600 .env`), and never change the key, or stored Serve CA keys become unreadable. A value exported in your shell overrides `.env`, so if you export it, use the same value.
 
 ## Enrolling an agent
 
@@ -77,9 +83,9 @@ sudo tunnet service start
 
 **TLS termination** - put a reverse proxy (Caddy, nginx, Traefik) in front of the management and dashboard services for HTTPS. The control plane WebSocket (port 8080) should also be behind TLS in production.
 
-**Database backups** - the `pgdata` volume contains all state. Back it up regularly.
+**Database backups** - the `pgdata` volume contains all state. Back it up regularly, together with `TUNNET_CA_ENCRYPTION_KEY`: without the same key, a restored database's Serve CA keys can't be decrypted.
 
-**Secret rotation** - if `TUNNET_SERVICE_SECRET` or `BETTER_AUTH_SECRET` change, all containers that reference them must be restarted.
+**Secret rotation** - if `TUNNET_SERVICE_SECRET` or `BETTER_AUTH_SECRET` change, all containers that reference them must be restarted. `TUNNET_CA_ENCRYPTION_KEY` cannot be rotated: stored CA keys are not re-encrypted, and rotating the Internal CA does not change it.
 
 **Remove exposed ports** - in production, remove the `ports` mapping for `postgres` (5432) and `control` admin (9091). Only expose 8080 (agent WebSocket), 3000 (management API), and 5173 (dashboard).
 
