@@ -7,7 +7,7 @@ Handler, protobuf decoding, the Expo module bridge, and the native VPN host.
 
 ## Runtime ownership
 
-Rust is authoritative. `crates/tunnet-mobile` is built as
+Rust is authoritative. `crates/tunnet-mobile` from [tunnetio/core](https://github.com/tunnetio/core), at the release pinned by the root `Cargo.toml`, is built as
 `libtunnet_mobile.so` and owns identity, membership, routing, DNS policy, and
 data-plane state. `TunnetVpnService` owns only Android framework work such as
 `VpnService.Builder`, descriptor protection, notification lifecycle, Keystore
@@ -200,7 +200,7 @@ drift check compares like with like:
 bun run --cwd apps/mobile proto:generate
 ```
 
-That script runs `buf generate` and then Biome over `src/generated`. Running
+That script runs `buf generate` on `proto/` from the tunnetio/core checkout pinned by the root `Cargo.lock` (located with `cargo metadata`), then Biome over `src/generated`. The Gradle build takes `tunnet-mobile` and `proto/` from the same checkout. Running
 `buf generate` directly leaves unformatted output that the next script run
 corrects.
 

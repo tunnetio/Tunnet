@@ -10,7 +10,6 @@ on:
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - ".cargo/**"
-      - "proto/**"
       - "apps/mobile/**"
       - "apps/management/**"
       - "packages/db/**"
@@ -45,8 +44,8 @@ jobs:
           filters: |
             mobile:
               - 'apps/mobile/**'
-              - 'proto/**'
               - 'Cargo.toml'
+              - 'Cargo.lock'
               - 'package.json'
               - 'bun.lock'
               - 'biome.json'
@@ -65,7 +64,6 @@ jobs:
               - 'rust-toolchain.toml'
               - '.cargo/**'
               - 'apps/mobile/**'
-              - 'proto/**'
               - 'package.json'
               - 'bun.lock'
               - 'biome.json'
@@ -126,9 +124,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    env:
-      ANDROID_NDK_VERSION: "30.0.16248370"
-      ANDROID_MIN_SDK: "26"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -148,52 +143,6 @@ jobs:
 
       - name: Clippy (workspace)
         run: cargo clippy --workspace --exclude tunnet-desktop --all-targets --all-features -- -D warnings
-
-      - name: Clippy (tunnet-core no-default)
-        run: cargo clippy -p tunnet-core --no-default-features -- -D warnings
-
-      - name: Clippy (SDK managed)
-        run: cargo clippy -p tunnet --no-default-features --features managed -- -D warnings
-
-      - name: Clippy (SDK direct)
-        run: cargo clippy -p tunnet --no-default-features --features direct -- -D warnings
-
-      - name: Add Android Rust targets
-        run: rustup target add aarch64-linux-android x86_64-linux-android
-
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: ""
-
-      - name: Install Android NDK
-        run: |
-          sdkmanager --install "ndk;${ANDROID_NDK_VERSION}"
-
-          NDK="$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION"
-          test -d "$NDK"
-
-          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
-
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk --version 4.1.2 --locked
-
-      - name: Clippy (Android)
-        run: |
-          cargo ndk -t arm64-v8a --platform "${ANDROID_MIN_SDK}" clippy \
-            -p tunnet-mobile \
-            -p tunnet-agent \
-            -- -D warnings
-          cargo ndk -t x86_64 --platform "${ANDROID_MIN_SDK}" clippy \
-            -p tunnet-mobile \
-            -p tunnet-agent \
-            -- -D warnings
 
   android:
     name: Android build

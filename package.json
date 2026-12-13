@@ -4,8 +4,7 @@
   "packageManager": "bun@1.4.2",
   "workspaces": [
     "apps/*",
-    "packages/*",
-    "crates/tunnet-node-napi"
+    "packages/*"
   ],
   "scripts": {
     "management:dev": "bun --env-file=.env --filter @tunnet/management dev",
@@ -19,9 +18,7 @@
     "db:studio": "bun --env-file=.env --filter @tunnet/db studio",
     "docs:dev": "bun --env-file=.env --filter @tunnet/docs dev",
     "docs:build": "bun --env-file=.env --filter @tunnet/docs build",
-    "test:sdk": "bun --env-file=.env --filter @tunnet/sdk test",
-    "test": "bun --env-file=.env --filter @tunnet/sdk test",
-    "test:sdk:integration": "bun --env-file=.env --filter @tunnet/sdk test:integration",
+    "test:sdk": "bun --env-file=.env --filter @tunnet/sdk-integration test",
     "check": "biome check",
     "desktop:dev": "bun run --filter @tunnet/desktop tauri dev",
     "desktop:build": "bun run --filter @tunnet/desktop tauri build",

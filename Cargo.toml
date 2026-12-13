@@ -1,24 +1,11 @@
 [workspace]
 resolver = "2"
 members = [
-  "crates/tunnet-common",
-  "crates/tunnet-core",
-  "crates/tunnet-client",
-  "crates/tunnet-mobile",
-  "crates/tunnet",
   "crates/tunnet-control",
-  "crates/tunnet-agent",
-  "crates/tunnet-cli",
-  "crates/tunnet-service",
-  "crates/tunnet-update",
   "crates/tunnet-edge",
   "crates/tunnet-relay",
-  "crates/tunnet-node-napi",
-  "crates/tunnet-policy-napi",
   "crates/tunnet-kube-node",
   "crates/tunnet-operator",
-  "crates/tunnet-posture",
-  "crates/tunnet-policy-engine",
   "crates/tunnet-audit",
   "crates/tunnet-license",
   "apps/desktop/src-tauri",
@@ -31,22 +18,15 @@ rust-version = "1.97"
 license = "MPL-2.0"
 
 [workspace.dependencies]
-atomic-write-file = "0.3"
 anyhow = "1"
 thiserror = "2"
-kameo = { version = "0.22.2", default-features = false, features = [
-  "macros",
-  "tracing",
-] }
 tokio = { version = "1.53", features = ["full"] }
 tokio-util = { version = "0.7", features = ["rt", "codec"] }
-tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 futures-util = "0.3"
 
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 tracing-appender = "0.2"
-file-rotate = "0.8"
 tracing-opentelemetry = "0.34"
 opentelemetry = "0.33"
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
@@ -58,8 +38,6 @@ opentelemetry-otlp = { version = "0.33", features = [
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-prost = { version = "0.14", features = ["derive"] }
-prost-build = "0.14"
 bytes = "1"
 clap = { version = "4", features = ["derive", "env"] }
 dotenvy = "0.15"
@@ -69,16 +47,6 @@ reqwest = { version = "0.13", features = [
 ], default-features = false }
 
 axum = { version = "0.8", features = ["ws", "macros"] }
-httparse = "1"
-hyper = { version = "1", features = ["http1", "server", "client"] }
-hyper-util = { version = "0.1", features = [
-  "tokio",
-  "server-auto",
-  "server-graceful",
-  "service",
-] }
-http-body-util = "0.1"
-tokio-stream = { version = "0.1", features = ["sync"] }
 tower = { version = "0.5", features = ["util"] }
 tower_governor = { version = "0.8", features = ["axum"] }
 tower-http = { version = "0.7", features = [
@@ -97,13 +65,9 @@ base64 = "0.23"
 rand = "0.10"
 ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
 hmac = "0.13"
-hkdf = "0.13"
 sha2 = "0.11"
 blake3 = "1"
 toml = { version = "1", features = ["preserve_order"] }
-bs58 = "0.5"
-iroh-mdns-address-lookup = "0.6"
-iroh-mainline-address-lookup = "0.6"
 argon2 = "0.6"
 secrecy = { version = "0.10", features = ["serde"] }
 aes-gcm = "0.11"
@@ -120,22 +84,6 @@ uuid = { version = "1", features = ["v4", "serde"] }
 jiff = { version = "0.2", features = ["serde"] }
 ipnet = { version = "2", features = ["serde"] }
 ipnetwork = { version = "0.21", features = ["serde"] }
-netdev = { version = "0.46", default-features = false, features = ["gateway"] }
-osdns = { version = "0.2", features = ["tracing"] }
-prefix-trie = "0.10"
-hickory-proto = "0.26"
-hickory-resolver = { version = "0.26", default-features = false, features = [
-  "tokio",
-  "system-config",
-  "tls-ring",
-  "https-ring",
-  "quic-ring",
-  "h3-ring",
-  "dnssec-ring",
-  "rustls-platform-verifier",
-  "webpki-roots",
-] }
-
 metrics = "0.24.6"
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
 
@@ -153,56 +101,23 @@ rustls-pemfile = "2"
 rcgen = "0.14"
 
 # Networking
-iroh = { version = "1.3.0" }
-iroh-relay = { version = "1.3.0", default-features = false, features = [
+iroh = { version = "1.6.0" }
+iroh-relay = { version = "1.6.0", default-features = false, features = [
   "server",
 ] }
-iroh-gossip = "0.101"
-iroh-blobs = "0.103"
-iroh-docs = "0.101"
-tun-rs = { version = "2", features = ["async_tokio"] }
-etherparse = "0.21"
-route_manager = { version = "0.2.13", features = ["async"] }
-russh = { version = "0.65", default-features = false, features = ["ring"] }
-russh-sftp = "3.0"
 async-trait = "0.1"
-regex = "1"
-semver = "1"
-sysinfo = "0.39.6"
-os_info = "3"
-whoami = "2"
-rusqlite = { version = "0.39", features = ["bundled"] }
-zip = "9.0.5"
-tar = "0.4.46"
-flate2 = "1.1.10"
-sigstore-verify = { version = "0.13.0", default-features = false, features = [
-  "rustls",
-  "tuf",
-] }
 
-# napi-rs
-napi = { version = "3", features = [
-  "async",
-  "tokio_rt",
-  "napi9",
-  "serde-json",
-] }
-napi-derive = "3"
-napi-build = "2"
+# Tunnet Core (tunnetio/core). Bump the tag to take a new Core release.
+tunnet-common = { git = "https://github.com/tunnetio/core", tag = "v0.10.0" }
+tunnet-core = { git = "https://github.com/tunnetio/core", tag = "v0.10.0" }
+tunnet-client = { git = "https://github.com/tunnetio/core", tag = "v0.10.0" }
+tunnet-service = { git = "https://github.com/tunnetio/core", tag = "v0.10.0" }
+tunnet-posture = { git = "https://github.com/tunnetio/core", tag = "v0.10.0" }
 
 # Local
-tunnet-agent = { version = "0.9.1", path = "crates/tunnet-agent" }
-tunnet-common = { version = "0.9.1", path = "crates/tunnet-common" }
-tunnet-core = { version = "0.9.1", path = "crates/tunnet-core" }
-tunnet-client = { version = "0.9.1", path = "crates/tunnet-client" }
-tunnet-service = { version = "0.9.1", path = "crates/tunnet-service" }
-tunnet-update = { version = "0.9.1", path = "crates/tunnet-update" }
-tunnet-posture = { version = "0.9.1", path = "crates/tunnet-posture" }
-tunnet-policy-engine = { version = "0.9.1", path = "crates/tunnet-policy-engine" }
 tunnet-audit = { version = "0.9.1", path = "crates/tunnet-audit" }
 tunnet-license = { version = "0.9.1", path = "crates/tunnet-license" }
 yaml_serde = "0.10.7"
-hcl-rs = "0.19"
 
 # Kubernetes operator
 kube = { version = "4.2.0", default-features = false, features = [
@@ -221,3 +136,13 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# Must match tunnetio/core's [patch.crates-io] at the Core tag above: cargo applies
+# patches only in the root workspace, so Core's iroh pin does not reach this one.
+# `Builder::direct_addr_filter` (n0-computer/iroh#4397) on top of iroh v1.6.0 keeps
+# overlay addresses out of QUIC NAT traversal candidates. Drop once released upstream.
+[patch.crates-io]
+iroh = { git = "https://github.com/tunnetio/iroh", rev = "a5dc62f121121abbce86c0c87de7dc5f766a023a" }
+iroh-base = { git = "https://github.com/tunnetio/iroh", rev = "a5dc62f121121abbce86c0c87de7dc5f766a023a" }
+iroh-dns = { git = "https://github.com/tunnetio/iroh", rev = "a5dc62f121121abbce86c0c87de7dc5f766a023a" }
+iroh-relay = { git = "https://github.com/tunnetio/iroh", rev = "a5dc62f121121abbce86c0c87de7dc5f766a023a" }

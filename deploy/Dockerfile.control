@@ -5,18 +5,20 @@ RUN cargo install cargo-chef
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
 COPY apps/desktop/src-tauri/ apps/desktop/src-tauri/
-RUN cargo chef prepare --bin tunnet-control --recipe-path recipe.json
+# Keep the whole workspace in the recipe: pruning members to tunnet-control
+# leaves the iroh [patch] unused, and the lockfile would no longer match.
+RUN cargo chef prepare --recipe-path recipe.json
 
 FROM rust:1.97-bookworm AS builder
 WORKDIR /src
 RUN cargo install cargo-chef
 COPY --from=planner /src/recipe.json recipe.json
-RUN cargo chef cook --release --recipe-path recipe.json
+RUN cargo chef cook --release --locked --package tunnet-control --recipe-path recipe.json
 
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
 COPY apps/desktop/src-tauri/ apps/desktop/src-tauri/
-RUN cargo build --release --package tunnet-control \
+RUN cargo build --release --locked --package tunnet-control \
     && strip target/release/tunnet-control
 
 FROM debian:bookworm-slim

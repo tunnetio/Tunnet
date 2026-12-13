@@ -16,9 +16,8 @@ COPY packages/env/package.json packages/env/
 COPY packages/ip/package.json packages/ip/
 COPY packages/license/package.json packages/license/
 COPY packages/policy-engine/package.json packages/policy-engine/
-COPY packages/tunnet/package.json packages/tunnet/
+COPY packages/sdk-integration/package.json packages/sdk-integration/
 COPY packages/ui/package.json packages/ui/
-COPY crates/tunnet-node-napi/package.json crates/tunnet-node-napi/
 
 # --linker=hoisted: flat node_modules layout that Vite can resolve
 RUN bun install --frozen-lockfile --linker=hoisted
