@@ -13,8 +13,10 @@ data-plane state. `TunnetVpnService` owns only Android framework work such as
 `VpnService.Builder`, descriptor protection, notification lifecycle, Keystore
 wrapping, LAN permission, and Wi-Fi multicast holding.
 
-The bridge is one Expo module at
-`modules/tunnet-native`. Its public JNI surface remains:
+The Kotlin host (`TunnetVpnService`, the `TunnetNative` JNI facade, Keystore
+and LAN handling) is core's Android library, `android/` in tunnetio/core at the
+same release. The Expo module at `modules/tunnet-native` compiles those sources
+and adds only the Expo bridge. Its public JNI surface remains:
 
 | Export | Purpose |
 | --- | --- |
