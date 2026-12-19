@@ -140,7 +140,8 @@ def rustInputs = files(
 )
 
 android {
-  namespace 'expo.modules.tunnetnative'
+  // The core sources import io.tunnet.mobile.R; the app owns io.tunnet.android.
+  namespace 'io.tunnet.mobile'
   compileSdk rootProject.ext.compileSdkVersion
   ndkVersion rootProject.ext.ndkVersion
 
@@ -158,9 +159,18 @@ android {
     disable += 'ChromeOsAbiSupport'
   }
 
+  // The VpnService host, JNI facade, Keystore and LAN handling come from
+  // core's Android library; this module adds only the Expo bridge.
+  def coreAndroid = new File(coreRoot, 'android/src')
   sourceSets {
     main {
+      java.srcDir new File(coreAndroid, 'main/java')
+      res.srcDirs = [new File(coreAndroid, 'main/res')]
+      manifest.srcFile new File(coreAndroid, 'main/AndroidManifest.xml')
       proto.srcDir new File(coreRoot, 'proto')
+    }
+    test {
+      java.srcDirs = [new File(coreAndroid, 'test/java')]
     }
   }
 }
