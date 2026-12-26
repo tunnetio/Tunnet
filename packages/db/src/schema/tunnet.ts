@@ -189,6 +189,8 @@ export const networkMemberships = pgTable(
       .references(() => networks.id, { onDelete: "cascade" }),
     assignedIp: inet("assigned_ip").notNull(),
     status: text("status").notNull().default("active"),
+    /** ACL tags a pending device asks for; applied when an admin approves it. */
+    requestedTags: text("requested_tags").array().notNull().default([]),
     firstSeen: timestamp("first_seen", { withTimezone: true })
       .defaultNow()
       .notNull(),

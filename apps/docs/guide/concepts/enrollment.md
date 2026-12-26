@@ -10,6 +10,8 @@ Enrollment registers a machine with the control plane. There are two paths.
 
 **Quick enrollment** uses an organization slug. The agent registers itself and enters a "pending" state. An admin must approve the request in the dashboard. The agent polls the control plane and starts operating once approved.
 
+A machine can request ACL tags with `--tags`. In quick enrollment they apply only once an admin approves them. A token gives at most its own tags.
+
 ```bash
 # Token enrollment (immediate)
 sudo tunnet enroll --control-url http://control:8080 --token TOKEN

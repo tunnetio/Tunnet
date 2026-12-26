@@ -1,4 +1,5 @@
 import {
+  approveDeviceBody,
   bulkAssignDeviceTagsBody,
   DEFAULT_ORGANIZATION_SETTINGS,
   deleteDevicesBody,
@@ -40,7 +41,11 @@ import {
 } from "../../lib/tag-ownership";
 import { getAuth, requireAuth, requirePermission } from "./middleware/authz";
 import { badRequest, forbidden, notFound } from "./middleware/session";
-import { getTagActor, requireTagAccess } from "./middleware/tag-auth";
+import {
+  getTagActor,
+  isOrgAdminRole,
+  requireTagAccess,
+} from "./middleware/tag-auth";
 
 async function getNetworkInOrg(networkId: string, organizationId: string) {
   return db.query.networks.findFirst({
@@ -75,6 +80,7 @@ async function listDevicesOnNetwork(networkId: string) {
       inactivityTtl: schema.devices.inactivityTtl,
       expiredAt: schema.devices.expiredAt,
       status: schema.networkMemberships.status,
+      requestedTags: schema.networkMemberships.requestedTags,
     })
     .from(schema.networkMemberships)
     .innerJoin(
@@ -543,8 +549,9 @@ export const devicesRoutes = new Elysia()
       )
       .post(
         "/organizations/:orgId/networks/:networkId/devices/:endpointId/approve",
-        async ({ authContext, params }) => {
+        async ({ authContext, params, body }) => {
           const auth = getAuth({ authContext });
+          const parsed = approveDeviceBody.parse(body ?? {});
           const network = await getNetworkInOrg(
             params.networkId,
             auth.organizationId,
@@ -553,12 +560,16 @@ export const devicesRoutes = new Elysia()
 
           const row = await db
             .transaction(async (tx) => {
-              const membership = await tx.query.networkMemberships.findFirst({
-                where: and(
-                  eq(schema.networkMemberships.endpointId, params.endpointId),
-                  eq(schema.networkMemberships.networkId, params.networkId),
-                ),
-              });
+              const [membership] = await tx
+                .select()
+                .from(schema.networkMemberships)
+                .where(
+                  and(
+                    eq(schema.networkMemberships.endpointId, params.endpointId),
+                    eq(schema.networkMemberships.networkId, params.networkId),
+                  ),
+                )
+                .for("update");
               if (!membership) {
                 throw new Error("Device not found");
               }
@@ -573,9 +584,38 @@ export const devicesRoutes = new Elysia()
                 throw new Error("Device not found");
               }
 
+              const approvedTags = parsed.tags ?? membership.requestedTags;
+              const missing = await ensureTagDefinitionsExist(
+                auth.organizationId,
+                approvedTags,
+                tx,
+              );
+              if (missing.length > 0) {
+                return { missingTags: missing };
+              }
+              const ownership = await assertCanAssignTags(
+                auth.organizationId,
+                approvedTags,
+                {
+                  userId: auth.user.id,
+                  email: auth.user.email,
+                  isOrgAdmin: isOrgAdminRole(auth.memberRole),
+                  endpointId: null,
+                },
+                tx,
+              );
+              if (!ownership.ok) return "forbidden" as const;
+
+              const tags = await applyDeviceTagChanges(
+                params.endpointId,
+                approvedTags,
+                [],
+                tx,
+              );
+
               const [updated] = await tx
                 .update(schema.networkMemberships)
-                .set({ status: "active" })
+                .set({ status: "active", requestedTags: [] })
                 .where(
                   and(
                     eq(schema.networkMemberships.endpointId, params.endpointId),
@@ -593,7 +633,7 @@ export const devicesRoutes = new Elysia()
                 actor: auth.user.id,
                 action: "device.approved",
                 target: updated.endpointId,
-                metadata: { networkId: params.networkId },
+                metadata: { networkId: params.networkId, tags: approvedTags },
               });
 
               await bumpNetworkAndNotify(
@@ -602,7 +642,11 @@ export const devicesRoutes = new Elysia()
                 auth.organizationId,
               );
 
-              return { device, membership: updated };
+              if (approvedTags.length > 0) {
+                await bumpOrgAndNotify(tx, auth.organizationId);
+              }
+
+              return { device, membership: updated, tags };
             })
             .catch((e: unknown) => {
               const message = e instanceof Error ? e.message : "Failed";
@@ -617,6 +661,12 @@ export const devicesRoutes = new Elysia()
           if (row === "not_pending") {
             return badRequest("Device is not pending approval");
           }
+          if (row === "forbidden") return forbidden();
+          if (row.missingTags) {
+            return badRequest(
+              `Unknown tag definition(s): ${row.missingTags.join(", ")}`,
+            );
+          }
 
           return {
             device: serializeDevice({
@@ -627,6 +677,7 @@ export const devicesRoutes = new Elysia()
               metadata: row.device.metadata,
               type: row.device.type,
               labels: row.device.labels,
+              tags: row.tags,
               expiredAt: row.device.expiredAt,
               inactivityTtl: row.device.inactivityTtl,
               assignedIp: row.membership.assignedIp,

@@ -1,5 +1,7 @@
 import {
+  type ApproveDeviceBody,
   apiKeyListResponse,
+  approveDeviceBody,
   approveDeviceResponse,
   auditListResponse,
   type BulkAssignDeviceTagsBody,
@@ -313,11 +315,18 @@ export function createManagementClient(orgId: string) {
         deviceListResponse.shape.devices.element,
       ),
 
-    approveDevice: (networkId: string, endpointId: string) =>
+    approveDevice: (
+      networkId: string,
+      endpointId: string,
+      body: ApproveDeviceBody,
+    ) =>
       request(
         orgId,
         org(`/networks/${networkId}/devices/${endpointId}/approve`),
-        { method: "POST" },
+        {
+          method: "POST",
+          body: JSON.stringify(approveDeviceBody.parse(body)),
+        },
         approveDeviceResponse,
       ),
 

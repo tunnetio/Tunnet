@@ -565,14 +565,17 @@ export function useDeviceMutations(orgId: string | undefined) {
       mutationFn: async ({
         networkId,
         endpointId,
+        tags,
       }: {
         networkId: string;
         endpointId: string;
+        tags: string[];
       }) => {
         if (!orgId) throw new Error("No organization");
         return createManagementClient(orgId).approveDevice(
           networkId,
           endpointId,
+          { tags },
         );
       },
       onSuccess: invalidate,
