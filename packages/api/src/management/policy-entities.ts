@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { policySlugSchema, selectorSchema } from "./policies";
 
-const tagNameSchema = z
+export const tagNameSchema = z
   .string()
   .min(1)
   .max(64)

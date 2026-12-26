@@ -270,7 +270,7 @@ pub async fn patch_device_tags_handler(
     }
 }
 
-fn normalize_tag_name(raw: &str) -> String {
+pub(crate) fn normalize_tag_name(raw: &str) -> String {
     raw.trim().trim_start_matches("tag:").to_lowercase()
 }
 

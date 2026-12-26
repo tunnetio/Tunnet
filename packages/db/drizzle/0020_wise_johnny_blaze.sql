@@ -1,0 +1,1 @@
+ALTER TABLE "network_memberships" ADD COLUMN "requested_tags" text[] DEFAULT '{}' NOT NULL;

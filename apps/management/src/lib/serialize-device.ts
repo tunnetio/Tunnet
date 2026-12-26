@@ -24,6 +24,7 @@ export function serializeDevice(row: {
   metadata: unknown;
   labels?: unknown;
   tags?: string[];
+  requestedTags?: string[];
   inactivityTtl?: string | null;
   expiredAt?: Date | null;
   deviceLastSeen?: Date;
@@ -65,6 +66,7 @@ export function serializeDevice(row: {
     status: row.status as "active" | "suspended" | "pending" | "expired",
     labels,
     tags: row.tags ?? [],
+    requestedTags: row.requestedTags ?? [],
     inactivityTtl: row.inactivityTtl ?? null,
     expiredAt: toIso(row.expiredAt),
   };

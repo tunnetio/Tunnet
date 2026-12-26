@@ -19,6 +19,10 @@ pub struct RegisterDeviceParams {
     pub public_ip: Option<std::net::IpAddr>,
     /// `"active"` (token/SDK) or `"pending"` (quick enroll).
     pub membership_status: String,
+    /// Tags the device gets now.
+    pub tags: Vec<String>,
+    /// Tags a pending device gets if an admin approves them.
+    pub requested_tags: Vec<String>,
     pub enrollment_token_hash: Option<String>,
 }
 
@@ -250,11 +254,15 @@ pub async fn register_device(
     // Active always wins (token enroll can approve a pending machine).
     // Pending never downgrades an already-active membership.
     sqlx::query(
-        "INSERT INTO network_memberships (endpoint_id, network_id, assigned_ip, status) \
-         VALUES ($1, $2, $3, $4) \
+        "INSERT INTO network_memberships (endpoint_id, network_id, assigned_ip, status, requested_tags) \
+         VALUES ($1, $2, $3, $4, $5) \
          ON CONFLICT (endpoint_id, network_id) DO UPDATE \
          SET assigned_ip = EXCLUDED.assigned_ip, \
              last_seen = now(), \
+             requested_tags = CASE \
+               WHEN network_memberships.status = 'pending' THEN EXCLUDED.requested_tags \
+               ELSE network_memberships.requested_tags \
+             END, \
              status = CASE \
                WHEN EXCLUDED.status = 'active' THEN 'active' \
                ELSE network_memberships.status \
@@ -264,6 +272,7 @@ pub async fn register_device(
     .bind(params.network_id)
     .bind(crate::pg_inet::pg_host(alloc.ip))
     .bind(&params.membership_status)
+    .bind(&params.requested_tags)
     .execute(&mut *tx)
     .await
     .map_err(|e| {
@@ -272,6 +281,23 @@ pub async fn register_device(
             format!("db: {e}"),
         )
     })?;
+
+    if !params.tags.is_empty() {
+        sqlx::query(
+            "INSERT INTO device_tags (endpoint_id, tag) SELECT $1, unnest($2::text[]) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(&params.endpoint_id)
+        .bind(&params.tags)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("db: {e}"),
+            )
+        })?;
+    }
 
     let (final_status,): (String,) = sqlx::query_as(
         "SELECT status FROM network_memberships WHERE endpoint_id = $1 AND network_id = $2",

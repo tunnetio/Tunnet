@@ -118,6 +118,70 @@ export function MachineTagsEditor({
   );
 }
 
+export function ApproveMachineDialog({
+  orgId,
+  name,
+  requestedTags,
+  onOpenChange,
+  onApprove,
+  loading,
+}: {
+  orgId: string | undefined;
+  name: string;
+  requestedTags: string[];
+  onOpenChange: (open: boolean) => void;
+  onApprove: (tags: string[]) => Promise<void>;
+  loading?: boolean;
+}) {
+  const [tags, setTags] = useState<string[]>(requestedTags);
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Approve {name}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3 py-2">
+          <div className="space-y-2">
+            <Label htmlFor="approve-tags">Tags</Label>
+            <TagMultiCombobox
+              id="approve-tags"
+              orgId={orgId}
+              value={tags}
+              onValueChange={setTags}
+              placeholder="Search tags…"
+              disabled={loading}
+            />
+          </div>
+          <p className="text-muted-foreground text-xs">
+            {requestedTags.length > 0
+              ? "The machine requested these tags. It gets the ones you leave here."
+              : "The machine did not request any tags."}
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            disabled={loading}
+            onClick={() => {
+              void onApprove(tags)
+                .then(() => {
+                  toast.success("Machine approved");
+                  onOpenChange(false);
+                })
+                .catch((err: Error) => toast.error(err.message));
+            }}
+          >
+            Approve
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function BulkTagsDialog({
   orgId,
   open,

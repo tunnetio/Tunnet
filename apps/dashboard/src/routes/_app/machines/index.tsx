@@ -37,6 +37,7 @@ import {
   MachineLabelsEditor,
 } from "@/components/app/machine-labels";
 import {
+  ApproveMachineDialog,
   BulkTagsDialog,
   MachineTagsEditor,
   MachineTagsList,
@@ -118,6 +119,7 @@ function MachinesPage() {
     null,
   );
   const [tagsEditor, setTagsEditor] = useState<AggregatedMachine | null>(null);
+  const [approving, setApproving] = useState<AggregatedMachine | null>(null);
   const [bulkTagsOpen, setBulkTagsOpen] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [expiryEditor, setExpiryEditor] = useState<AggregatedMachine | null>(
@@ -356,17 +358,7 @@ function MachinesPage() {
                   {canManage ? (
                     machine.status === "pending" ? (
                       <>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            void deviceMutations.approve
-                              .mutateAsync({
-                                networkId: machine.networkId,
-                                endpointId: machine.endpointId,
-                              })
-                              .then(() => toast.success("Machine approved"))
-                              .catch((err: Error) => toast.error(err.message))
-                          }
-                        >
+                        <DropdownMenuItem onClick={() => setApproving(machine)}>
                           Approve
                         </DropdownMenuItem>
                         <DropdownMenuItem
@@ -467,7 +459,6 @@ function MachinesPage() {
       },
     ],
     [
-      deviceMutations.approve,
       deviceMutations.reject,
       deviceMutations.updateMembership,
       canManage,
@@ -731,6 +722,30 @@ function MachinesPage() {
           });
         }}
       />
+
+      {approving ? (
+        <ApproveMachineDialog
+          orgId={orgId}
+          name={approving.name}
+          requestedTags={approving.requestedTags}
+          onOpenChange={(open) => {
+            // Another machine may be open by the time an approval ends.
+            if (!open) {
+              setApproving((current) =>
+                current === approving ? null : current,
+              );
+            }
+          }}
+          loading={deviceMutations.approve.isPending}
+          onApprove={async (tags) => {
+            await deviceMutations.approve.mutateAsync({
+              networkId: approving.networkId,
+              endpointId: approving.endpointId,
+              tags,
+            });
+          }}
+        />
+      ) : null}
 
       <BulkTagsDialog
         orgId={orgId}

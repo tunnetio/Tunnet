@@ -5,6 +5,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use tower_http::trace::TraceLayer;
 use tunnet_common::{
@@ -149,12 +150,21 @@ const DEFAULT_NETWORK_NAME: &str = "default";
 const DEFAULT_NETWORK_CIDR: &str = "10.7.0.0/24";
 const DEFAULT_NETWORK_MTU: i32 = 1280;
 
+/// `EnrollRequest` of the pinned Core release has no `tags` yet.
+#[derive(serde::Deserialize)]
+struct EnrollBody {
+    #[serde(flatten)]
+    enroll: EnrollRequest,
+    #[serde(default)]
+    tags: Vec<String>,
+}
+
 async fn enroll_handler(
     State(state): State<SharedState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    Json(req): Json<EnrollRequest>,
+    Json(body): Json<EnrollBody>,
 ) -> Response {
-    let outcome = enroll_inner(&state, req, Some(addr.ip())).await;
+    let outcome = enroll_inner(&state, body.enroll, &body.tags, Some(addr.ip())).await;
     match outcome {
         Ok(resp) => (StatusCode::OK, Json(resp)).into_response(),
         Err((code, msg)) => {
@@ -178,6 +188,7 @@ async fn enroll_status_handler(
 async fn enroll_inner(
     state: &SharedState,
     req: EnrollRequest,
+    tags: &[String],
     public_ip: Option<std::net::IpAddr>,
 ) -> Result<EnrollResponse, (StatusCode, String)> {
     tunnet_common::validate_endpoint_id(&req.endpoint_id)
@@ -206,28 +217,32 @@ async fn enroll_inner(
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
-    let (organization_id, network_id, membership_status, enroll_tags) = match (token, org_slug) {
-        (Some(token), None) => {
-            let (org_id, net_id, tags) = lookup_enrollment_token(state, token).await?;
-            (org_id, net_id, "active".to_string(), tags)
-        }
-        (None, Some(slug)) => {
-            let (org_id, net_id, status) = resolve_quick_enroll(state, slug, &req).await?;
-            (org_id, net_id, status, Vec::new())
-        }
-        (Some(_), Some(_)) => {
-            return Err((
-                StatusCode::BAD_REQUEST,
-                "provide either enrollment_token or organization_slug, not both".into(),
-            ));
-        }
-        (None, None) => {
-            return Err((
-                StatusCode::BAD_REQUEST,
-                "enrollment_token or organization_slug is required".into(),
-            ));
-        }
-    };
+    let requested_tags = normalize_requested_tags(tags)?;
+
+    let (organization_id, network_id, membership_status, tags, requested_tags) =
+        match (token, org_slug) {
+            (Some(token), None) => {
+                let (org_id, net_id, token_tags) = lookup_enrollment_token(state, token).await?;
+                let tags = tags_from_token(token_tags, requested_tags)?;
+                (org_id, net_id, "active".to_string(), tags, Vec::new())
+            }
+            (None, Some(slug)) => {
+                let (org_id, net_id, status) = resolve_quick_enroll(state, slug, &req).await?;
+                (org_id, net_id, status, Vec::new(), requested_tags)
+            }
+            (Some(_), Some(_)) => {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    "provide either enrollment_token or organization_slug, not both".into(),
+                ));
+            }
+            (None, None) => {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    "enrollment_token or organization_slug is required".into(),
+                ));
+            }
+        };
 
     let device_type = req
         .metadata
@@ -261,46 +276,61 @@ async fn enroll_inner(
             expires_in,
             public_ip,
             membership_status,
+            tags,
+            requested_tags,
             enrollment_token_hash: token.map(crate::token_hash::hash_token),
         },
     )
     .await?;
 
-    if !enroll_tags.is_empty() {
-        apply_enrollment_tags(&state.pool, &req.endpoint_id, &enroll_tags).await?;
-        let _ = sqlx::query(
-            "UPDATE organization SET snapshot_version = snapshot_version + 1 WHERE id = $1",
-        )
-        .bind(&organization_id)
-        .execute(&state.pool)
-        .await;
-        let _ = crate::pg_notify::emit_org_changed(&state.pool, &organization_id).await;
-    }
-
     state.metrics.http_request("enroll", "200");
     Ok(resp)
 }
 
-async fn apply_enrollment_tags(
-    pool: &sqlx::PgPool,
-    endpoint_id: &str,
-    tags: &[String],
-) -> Result<(), (StatusCode, String)> {
-    for tag in tags {
-        let tag = tag.trim().to_lowercase();
-        if tag.is_empty() {
-            continue;
-        }
-        sqlx::query(
-            "INSERT INTO device_tags (endpoint_id, tag) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-        )
-        .bind(endpoint_id)
-        .bind(&tag)
-        .execute(pool)
-        .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("db: {e}")))?;
+/// Most tags that a node may request.
+const MAX_REQUESTED_TAGS: usize = 32;
+
+fn normalize_requested_tags(raw: &[String]) -> Result<Vec<String>, (StatusCode, String)> {
+    let tags: BTreeSet<String> = raw
+        .iter()
+        .map(|tag| crate::device_handlers::normalize_tag_name(tag))
+        .filter(|tag| !tag.is_empty())
+        .collect();
+    if tags.len() > MAX_REQUESTED_TAGS {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            format!("at most {MAX_REQUESTED_TAGS} tags can be requested"),
+        ));
     }
-    Ok(())
+    if let Some(tag) = tags.iter().find(|tag| !is_tag_name(tag)) {
+        return Err((StatusCode::BAD_REQUEST, format!("invalid tag: {tag:?}")));
+    }
+    Ok(tags.into_iter().collect())
+}
+
+/// The rule of `tagNameSchema` in the management API.
+fn is_tag_name(tag: &str) -> bool {
+    let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
+    tag.len() <= 64
+        && tag.starts_with(plain)
+        && tag.chars().all(|c| plain(c) || c == '-' || c == '_')
+}
+
+/// The tags a node gets from its token: those it requests, or else all of them.
+fn tags_from_token(
+    token_tags: Vec<String>,
+    requested: Vec<String>,
+) -> Result<Vec<String>, (StatusCode, String)> {
+    if requested.is_empty() {
+        return Ok(token_tags);
+    }
+    if let Some(tag) = requested.iter().find(|tag| !token_tags.contains(tag)) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            format!("the enrollment token does not allow tag: {tag}"),
+        ));
+    }
+    Ok(requested)
 }
 
 async fn lookup_enrollment_token(
@@ -720,5 +750,51 @@ async fn ready_handler(State(state): State<SharedState>) -> impl IntoResponse {
         (StatusCode::OK, "ready")
     } else {
         (StatusCode::SERVICE_UNAVAILABLE, "db down")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tags(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn requested_tags_are_normalized_and_checked() {
+        let requested = normalize_requested_tags(&tags(&["tag:Camera", " camera ", "", "edge"]));
+        assert_eq!(requested.unwrap(), ["camera", "edge"]);
+        for bad in ["-camera", "a b", "ñ"] {
+            assert!(normalize_requested_tags(&tags(&[bad])).is_err(), "{bad}");
+        }
+        let many: Vec<String> = (0..=MAX_REQUESTED_TAGS).map(|n| n.to_string()).collect();
+        assert!(normalize_requested_tags(&many).is_err());
+    }
+
+    #[test]
+    fn a_token_gives_only_its_own_tags() {
+        let token = || tags(&["camera", "edge"]);
+        assert_eq!(tags_from_token(token(), vec![]).unwrap(), token());
+        assert_eq!(tags_from_token(token(), tags(&["edge"])).unwrap(), ["edge"]);
+        let (status, _) = tags_from_token(token(), tags(&["edge", "admin"])).unwrap_err();
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn an_enroll_body_has_optional_tags() {
+        let body = |extra: serde_json::Value| {
+            let mut body = json!({
+                "endpoint_id": "e", "hostname": "h", "os": "linux", "agent_version": "1",
+            });
+            body.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            serde_json::from_value::<EnrollBody>(body).unwrap()
+        };
+        assert!(body(json!({})).tags.is_empty());
+        let with_tags = body(json!({ "tags": ["camera"], "organization_slug": "acme" }));
+        assert_eq!(with_tags.tags, ["camera"]);
+        assert_eq!(with_tags.enroll.organization_slug.as_deref(), Some("acme"));
     }
 }

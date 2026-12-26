@@ -265,6 +265,8 @@ async fn register_device_handler(
             expires_in,
             public_ip: None,
             membership_status: "active".into(),
+            tags: Vec::new(),
+            requested_tags: Vec::new(),
             enrollment_token_hash: None,
         },
     )

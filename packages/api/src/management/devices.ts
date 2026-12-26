@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { deviceStatusSchema } from "./common";
 import { expiresInInputSchema } from "./duration";
+import { tagNameSchema } from "./policy-entities";
 
 export const deviceMetadataSchema = z
   .object({
@@ -70,6 +71,8 @@ export const deviceSchema = z.object({
   status: deviceStatusSchema,
   labels: deviceLabelsSchema,
   tags: z.array(z.string()).default([]),
+  /** Tags the device asked for when it enrolled, until it is approved. */
+  requestedTags: z.array(z.string()).default([]),
   inactivityTtl: z.string().nullable(),
   expiredAt: z.string().datetime().nullable(),
 });
@@ -118,6 +121,11 @@ export const patchDeviceMembershipBody = z.object({
   status: z.enum(["active", "suspended"]),
 });
 
+/** Without `tags`, the device gets the tags it requested. */
+export const approveDeviceBody = z.object({
+  tags: z.array(tagNameSchema).optional(),
+});
+
 export const approveDeviceResponse = z.object({
   device: deviceSchema,
 });
@@ -158,5 +166,6 @@ export type PatchDeviceLabelsBody = z.infer<typeof patchDeviceLabelsBody>;
 export type PatchDeviceMembershipBody = z.infer<
   typeof patchDeviceMembershipBody
 >;
+export type ApproveDeviceBody = z.infer<typeof approveDeviceBody>;
 export type ApproveDeviceResponse = z.infer<typeof approveDeviceResponse>;
 export type RejectDeviceResponse = z.infer<typeof rejectDeviceResponse>;
