@@ -81,8 +81,12 @@ export const policyEntitiesRoutes = new Elysia()
       .use(requireTagAccess("write"))
       .post(
         "/organizations/:orgId/tag-definitions",
-        async ({ params, body, authContext, apiKeyAuth }) => {
-          const actor = getTagActor({ authContext, apiKeyAuth });
+        async ({ params, body, authContext, apiKeyAuth, request }) => {
+          const actor = await getTagActor({
+            authContext,
+            apiKeyAuth,
+            headers: request.headers,
+          });
           const parsed = createTagDefinitionBody.parse(body);
           const name = normalizeTagName(parsed.name);
           let owners = parsed.owners.map((o) =>
@@ -125,8 +129,12 @@ export const policyEntitiesRoutes = new Elysia()
       )
       .patch(
         "/organizations/:orgId/tag-definitions/:id",
-        async ({ params, body, authContext, apiKeyAuth, set }) => {
-          const actor = getTagActor({ authContext, apiKeyAuth });
+        async ({ params, body, authContext, apiKeyAuth, set, request }) => {
+          const actor = await getTagActor({
+            authContext,
+            apiKeyAuth,
+            headers: request.headers,
+          });
           const parsed = patchTagDefinitionBody.parse(body);
           if (parsed.owners !== undefined && parsed.owners.length === 0) {
             return badRequest("Tag definition requires at least one owner");
@@ -179,8 +187,12 @@ export const policyEntitiesRoutes = new Elysia()
       )
       .delete(
         "/organizations/:orgId/tag-definitions/:id",
-        async ({ params, authContext, apiKeyAuth, set }) => {
-          const actor = getTagActor({ authContext, apiKeyAuth });
+        async ({ params, authContext, apiKeyAuth, set, request }) => {
+          const actor = await getTagActor({
+            authContext,
+            apiKeyAuth,
+            headers: request.headers,
+          });
           const deleted = await db.transaction(async (tx) => {
             const [row] = await tx
               .delete(schema.tagDefinitions)

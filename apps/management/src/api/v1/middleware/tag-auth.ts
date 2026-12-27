@@ -1,4 +1,3 @@
-import { parseRoleNames } from "@tunnet/api/auth";
 import {
   TAG_ASSIGN_SCOPE,
   TAG_READ_SCOPE,
@@ -13,6 +12,7 @@ import type { ApiKeyAuthContext } from "./api-key-auth";
 import {
   type AuthContext,
   forbidden,
+  hasOrgPermission,
   resolveOrgContext,
   unauthorized,
 } from "./session";
@@ -124,27 +124,25 @@ export function requireTagAccess(mode: TagAuthMode) {
     );
 }
 
-export function isOrgAdminRole(memberRole: string): boolean {
-  const names = parseRoleNames(memberRole);
-  return names.includes("owner") || names.includes("admin");
-}
-
-export function getTagActor(ctx: {
+export async function getTagActor(ctx: {
   authContext: AuthContext | null;
   apiKeyAuth: ApiKeyAuthContext | null;
+  headers: Headers;
   endpointId?: string | null;
-}): TagActor & {
-  organizationId: string;
-  userId: string | null;
-  apiKeyId: string | null;
-} {
+}): Promise<
+  TagActor & {
+    organizationId: string;
+    userId: string | null;
+    apiKeyId: string | null;
+  }
+> {
   if (ctx.apiKeyAuth) {
     return {
       organizationId: ctx.apiKeyAuth.organizationId,
       userId: null,
       email: null,
       apiKeyId: ctx.apiKeyAuth.id,
-      isOrgAdmin: true,
+      canAssignAnyTag: true,
       endpointId: ctx.endpointId ?? null,
     };
   }
@@ -154,7 +152,11 @@ export function getTagActor(ctx: {
       userId: ctx.authContext.user.id,
       email: ctx.authContext.user.email,
       apiKeyId: null,
-      isOrgAdmin: isOrgAdminRole(ctx.authContext.memberRole),
+      canAssignAnyTag: await hasOrgPermission(
+        ctx.headers,
+        ctx.authContext.organizationId,
+        { tag: ["assign"] },
+      ),
       endpointId: ctx.endpointId ?? null,
     };
   }

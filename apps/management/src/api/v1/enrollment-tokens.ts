@@ -14,7 +14,7 @@ import {
 } from "../../lib/tag-ownership";
 import { getAuth, requireAuth, requirePermission } from "./middleware/authz";
 import { badRequest, forbidden, notFound } from "./middleware/session";
-import { isOrgAdminRole } from "./middleware/tag-auth";
+import { getTagActor } from "./middleware/tag-auth";
 
 function serializeToken(row: typeof schema.enrollmentTokens.$inferSelect) {
   return {
@@ -62,7 +62,7 @@ export const enrollmentTokensRoutes = new Elysia()
       .use(requirePermission({ enrollment: ["create"] }))
       .post(
         "/organizations/:orgId/networks/:networkId/enrollment-tokens",
-        async ({ authContext, params, body }) => {
+        async ({ authContext, params, body, request }) => {
           const auth = getAuth({ authContext });
           const parsed = createEnrollmentTokenBody.parse(body);
           const network = await getNetworkInOrg(
@@ -87,12 +87,11 @@ export const enrollmentTokensRoutes = new Elysia()
             const ownership = await assertCanAssignTags(
               auth.organizationId,
               tags,
-              {
-                userId: auth.user.id,
-                email: auth.user.email,
-                isOrgAdmin: isOrgAdminRole(auth.memberRole),
-                endpointId: null,
-              },
+              await getTagActor({
+                authContext,
+                apiKeyAuth: null,
+                headers: request.headers,
+              }),
             );
             if (!ownership.ok) {
               return forbidden();

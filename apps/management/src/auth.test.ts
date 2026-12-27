@@ -1,7 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { orgRoles } from "@tunnet/api/auth";
 import {
   oauthClientAssertion,
   oauthClientResource,
@@ -76,3 +77,40 @@ test("production auth initializes and handles unauthenticated requests", async (
     await rm(stateDir, { recursive: true, force: true });
   }
 }, 15_000);
+
+test("built-in roles keep the rights that no longer come from their names", () => {
+  const roles = Object.entries(orgRoles);
+  const having = (permissions: Record<string, string[]>) =>
+    roles
+      .filter(([, role]) => role.authorize(permissions as never).success)
+      .map(([name]) => name);
+  expect(having({ tag: ["assign"] })).toEqual(["owner", "admin"]);
+});
+
+test("assigning any tag takes the permission, whatever the role is called", async () => {
+  let success = true;
+  const hasPermission = mock(async () => ({ success }));
+  mock.module("./auth", () => ({ auth: { api: { hasPermission } } }));
+  process.env.DATABASE_URL ??= "postgres://test:test@127.0.0.1:1/unused";
+  const { getTagActor } = await import("./api/v1/middleware/tag-auth");
+  const headers = new Headers({ cookie: "session" });
+  const actor = (memberRole: string) =>
+    getTagActor({
+      authContext: {
+        user: { id: "u", name: "n", email: "e@example.com" },
+        session: { id: "s" },
+        organizationId: "o",
+        memberRole,
+      },
+      apiKeyAuth: null,
+      headers,
+    });
+
+  expect((await actor("superadmin")).canAssignAnyTag).toBe(true);
+  expect(hasPermission).toHaveBeenLastCalledWith({
+    headers,
+    body: { organizationId: "o", permissions: { tag: ["assign"] } },
+  });
+  success = false;
+  expect((await actor("admin")).canAssignAnyTag).toBe(false);
+});

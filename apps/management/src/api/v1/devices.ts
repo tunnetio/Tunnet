@@ -230,8 +230,12 @@ export const devicesRoutes = new Elysia()
       .use(requireTagAccess("assign"))
       .patch(
         "/organizations/:orgId/devices/:endpointId/tags",
-        async ({ authContext, params, body }) => {
-          const actor = getTagActor({ authContext, apiKeyAuth: null });
+        async ({ authContext, params, body, request }) => {
+          const actor = await getTagActor({
+            authContext,
+            apiKeyAuth: null,
+            headers: request.headers,
+          });
           const parsed = patchDeviceTagsBody.parse(body);
           const device = await db.query.devices.findFirst({
             where: and(
@@ -283,8 +287,12 @@ export const devicesRoutes = new Elysia()
       )
       .put(
         "/organizations/:orgId/devices/:endpointId/tags",
-        async ({ authContext, params, body }) => {
-          const actor = getTagActor({ authContext, apiKeyAuth: null });
+        async ({ authContext, params, body, request }) => {
+          const actor = await getTagActor({
+            authContext,
+            apiKeyAuth: null,
+            headers: request.headers,
+          });
           const parsed = putDeviceTagsBody.parse(body);
           const device = await db.query.devices.findFirst({
             where: and(
@@ -334,8 +342,12 @@ export const devicesRoutes = new Elysia()
       )
       .post(
         "/organizations/:orgId/devices/tags/bulk",
-        async ({ authContext, body }) => {
-          const actor = getTagActor({ authContext, apiKeyAuth: null });
+        async ({ authContext, body, request }) => {
+          const actor = await getTagActor({
+            authContext,
+            apiKeyAuth: null,
+            headers: request.headers,
+          });
           const parsed = bulkAssignDeviceTagsBody.parse(body);
           const touched = [...parsed.add, ...parsed.remove];
           const missing = await ensureTagDefinitionsExist(

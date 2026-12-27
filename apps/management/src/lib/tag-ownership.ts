@@ -8,8 +8,8 @@ type DbConn = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type TagActor = {
   userId: string | null;
   email: string | null;
-  /** Org owner or admin - always allowed to assign any tag. */
-  isOrgAdmin: boolean;
+  /** Has the `tag: assign` permission - no need to own the tag. */
+  canAssignAnyTag: boolean;
   /** Device endpoint requesting self-tag (CLI / config). */
   endpointId: string | null;
 };
@@ -24,10 +24,10 @@ export function defaultOwnerForUser(userId: string): string {
 
 /**
  * Resolve whether `actor` may assign/remove `tagName` for the org.
- * Org admins/owners always may. Otherwise owners entries are checked:
+ * Whoever has `tag: assign` always may. Otherwise owners entries are checked:
  * - `user:<id>` or `user:<email>`
- * - `tag:<name>` - actor's device must hold that tag (or user has assign permission and owns via hierarchy)
- * - `autogroup:admin` - org admin (already covered by isOrgAdmin)
+ * - `tag:<name>` - actor's device must hold that tag (or the user owns it via hierarchy)
+ * - `autogroup:admin` - org admin (already covered: the role has `tag: assign`)
  */
 export async function canAssignTag(
   organizationId: string,
@@ -35,7 +35,7 @@ export async function canAssignTag(
   actor: TagActor,
   conn: DbConn = db,
 ): Promise<boolean> {
-  if (actor.isOrgAdmin) return true;
+  if (actor.canAssignAnyTag) return true;
 
   const name = normalizeTagName(tagName);
   const def = await conn.query.tagDefinitions.findFirst({
@@ -57,10 +57,7 @@ async function actorMatchesOwners(
   visited: Set<string>,
 ): Promise<boolean> {
   for (const owner of owners) {
-    if (owner === "autogroup:admin") {
-      if (actor.isOrgAdmin) return true;
-      continue;
-    }
+    if (owner === "autogroup:admin") continue;
     if (owner.startsWith("user:")) {
       const identity = owner.slice(5);
       if (actor.userId && identity === actor.userId) return true;
