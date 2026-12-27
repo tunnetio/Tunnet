@@ -14,6 +14,7 @@
     "@better-auth/stripe": "^1.7.6",
     "@elysiajs/cors": "^1.4.2",
     "@peculiar/x509": "^2.1.0",
+    "@sinclair/typebox": "^0.34.52",
     "@tunnet/api": "workspace:*",
     "@tunnet/db": "workspace:*",
     "@tunnet/env": "workspace:*",
