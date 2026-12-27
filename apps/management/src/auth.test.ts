@@ -85,6 +85,7 @@ test("built-in roles keep the rights that no longer come from their names", () =
       .filter(([, role]) => role.authorize(permissions as never).success)
       .map(([name]) => name);
   expect(having({ tag: ["assign"] })).toEqual(["owner", "admin"]);
+  expect(having({ organization: ["delete"] })).toEqual(["owner"]);
 });
 
 test("assigning any tag takes the permission, whatever the role is called", async () => {
