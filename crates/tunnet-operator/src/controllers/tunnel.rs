@@ -58,7 +58,6 @@ async fn apply(
 
         let creds =
             load_credentials_for_crd(&ctx, obj.spec.auth_secret_ref.as_ref(), None, None).await?;
-        let network_id = obj.spec.network_ref.network_id()?;
 
         let backend = resolve_service_cluster_ip(&ctx, &namespace, &obj.spec.service.name).await?;
         let workload_name = format!("tnt-{namespace}-{name}");
@@ -112,7 +111,7 @@ async fn apply(
             &ctx,
             &creds,
             &workload,
-            network_id,
+            &obj.spec.network_ref,
             "k8s-tunnel",
             Some(&labels),
             None,

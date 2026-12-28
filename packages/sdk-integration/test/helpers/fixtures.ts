@@ -39,6 +39,7 @@ async function insertApiKey(
 
 export type NegativeTestKeys = {
   otherNetworkId: string;
+  otherNetworkName: string;
   restrictedApiKeySecret: string;
   noScopeApiKeySecret: string;
   apiKeyIds: string[];
@@ -52,11 +53,12 @@ export async function createNegativeTestKeys(input: {
 }): Promise<NegativeTestKeys> {
   const db = createDb(input.databaseUrl);
   const otherNetworkId = randomUUID();
+  const otherNetworkName = `sdk-test-secondary-${randomUUID().slice(0, 8)}`;
 
   await db.insert(schema.networks).values({
     id: otherNetworkId,
     organizationId: input.orgId,
-    name: `sdk-test-secondary-${randomUUID().slice(0, 8)}`,
+    name: otherNetworkName,
     cidr: "10.78.0.0/24",
   });
 
@@ -76,6 +78,7 @@ export async function createNegativeTestKeys(input: {
 
   return {
     otherNetworkId,
+    otherNetworkName,
     restrictedApiKeySecret: restricted.secret,
     noScopeApiKeySecret: noScope.secret,
     apiKeyIds: [restricted.id, noScope.id],

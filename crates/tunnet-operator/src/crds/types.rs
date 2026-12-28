@@ -479,9 +479,7 @@ impl NetworkRef {
                 .map_err(|e| anyhow::anyhow!("invalid networkRef.id: {e}"));
         }
         if let Some(name) = &self.name {
-            anyhow::bail!(
-                "networkRef.name ({name}) resolution is not implemented; set networkRef.id"
-            );
+            anyhow::bail!("networkRef.name ({name}) has to be resolved through the management API");
         }
         anyhow::bail!("networkRef requires id or name")
     }

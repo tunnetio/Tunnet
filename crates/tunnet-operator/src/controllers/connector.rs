@@ -47,8 +47,6 @@ async fn apply(
         )
         .await?;
 
-        let network_id = obj.spec.network_ref.network_id()?;
-
         let mut routes = obj.spec.subnet_router.routes.clone();
         if obj.spec.subnet_router.auto_discover_cluster_cidrs {
             routes.extend(discover_cluster_cidrs(&ctx).await?);
@@ -93,7 +91,7 @@ async fn apply(
             &ctx,
             &creds,
             &workload,
-            network_id,
+            &obj.spec.network_ref,
             "k8s-connector",
             Some(&mesh_labels),
             Some(&obj.spec.tags),

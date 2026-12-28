@@ -14,7 +14,11 @@ import {
   deleteNegativeTestKeys,
   type NegativeTestKeys,
 } from "./helpers/fixtures.ts";
-import { expectRegisterSuccess, registerSdkNode } from "./helpers/sdk-nodes.ts";
+import {
+  expectRegisterSuccess,
+  findSdkNetwork,
+  registerSdkNode,
+} from "./helpers/sdk-nodes.ts";
 
 const env = await resolveTestEnv();
 const servicesReady = env ? await waitForServices(env) : false;
@@ -63,6 +67,40 @@ describe.skipIf(!runTests)("SDK API key enrollment", () => {
         apiKeyIds: negativeKeys.apiKeyIds,
       });
     }
+  });
+
+  test("looks up a network by name", async () => {
+    const { network } = await findSdkNetwork({
+      managementUrl: testEnv.managementUrl,
+      orgId: testEnv.orgId,
+      apiKeySecret: testEnv.apiKey,
+      name: testEnv.networkName,
+    });
+
+    expect(network).toEqual({
+      id: testEnv.networkId,
+      name: testEnv.networkName,
+    });
+  });
+
+  test("does not reveal networks the API key cannot access", async () => {
+    const lookup = {
+      managementUrl: testEnv.managementUrl,
+      orgId: testEnv.orgId,
+      name: negativeKeys.otherNetworkName,
+    };
+
+    const restricted = await findSdkNetwork({
+      ...lookup,
+      apiKeySecret: negativeKeys.restrictedApiKeySecret,
+    });
+    expect(restricted.status).toBe(404);
+
+    const noScope = await findSdkNetwork({
+      ...lookup,
+      apiKeySecret: negativeKeys.noScopeApiKeySecret,
+    });
+    expect(noScope.status).toBe(403);
   });
 
   test("registers an SDK node with a valid API key", async () => {
