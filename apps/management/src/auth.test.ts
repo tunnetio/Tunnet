@@ -8,6 +8,21 @@ import {
   oauthResource,
 } from "@tunnet/db/schema";
 import { getTableColumns, getTableName } from "drizzle-orm";
+import { parseApiKeyPrefix } from "./lib/api-key-secret";
+
+test.each(["abcdefgh", "abc_efgh", "_bcdefgh", "abcdefg_"])(
+  "API key prefix %s is parsed",
+  (prefix) => {
+    expect(parseApiKeyPrefix(`tt_${prefix}_body_with_underscores`)).toBe(
+      prefix,
+    );
+  },
+);
+
+test("an API key without a prefix has none", () => {
+  expect(parseApiKeyPrefix("tt_abc_body")).toBeNull();
+  expect(parseApiKeyPrefix("body")).toBeNull();
+});
 
 for (const table of [
   oauthResource,

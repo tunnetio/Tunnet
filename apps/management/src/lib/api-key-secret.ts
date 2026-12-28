@@ -20,9 +20,9 @@ export function parseApiKeyPrefix(secret: string): string | null {
     return null;
   }
   const rest = secret.slice(API_KEY_PREFIX.length);
-  const underscore = rest.indexOf("_");
-  if (underscore <= 0) {
+  // The segment is base64url, so it can contain the separator itself.
+  if (rest[PREFIX_SEGMENT_LEN] !== "_") {
     return null;
   }
-  return rest.slice(0, underscore);
+  return rest.slice(0, PREFIX_SEGMENT_LEN);
 }
