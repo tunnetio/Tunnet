@@ -171,3 +171,54 @@ test("device tags can be set with an API key that has the assign scope", async (
   key = { organizationId: "other", scopes: [TAG_ASSIGN_SCOPE] };
   expect(await statuses(bearer)).toEqual([403, 403, 403]);
 });
+
+test("replacing device tags takes the right to the tags it removes", async () => {
+  process.env.DATABASE_URL ??= "postgres://test:test@127.0.0.1:1/unused";
+  let owner = "user:other";
+  let canAssignAny = false;
+  const replace = mock(async () => []);
+  mock.module("./lib/db", () => ({
+    db: {
+      query: {
+        devices: { findFirst: async () => ({ endpointId: "e" }) },
+        deviceTags: { findMany: async () => [{ tag: "a" }] },
+        tagDefinitions: {
+          findFirst: async () => ({ name: "a", owners: [owner] }),
+        },
+      },
+      transaction: replace,
+    },
+  }));
+  mock.module("./auth", () => ({
+    auth: {
+      api: {
+        getSession: async () => ({
+          user: { id: "u", name: "n", email: "e@example.com" },
+          session: { id: "s", activeOrganizationId: "o" },
+        }),
+        getActiveMember: async () => ({ organizationId: "o", role: "member" }),
+        hasPermission: async () => ({ success: canAssignAny }),
+      },
+    },
+    license: {},
+  }));
+  const { devicesRoutes } = await import("./api/v1/devices");
+  const removeAll = async () => {
+    const response = await devicesRoutes.handle(
+      new Request("http://localhost/organizations/o/devices/e/tags", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tags: [] }),
+      }),
+    );
+    return response.status;
+  };
+
+  expect(await removeAll()).toBe(403);
+  expect(replace).not.toHaveBeenCalled();
+  owner = "user:u";
+  expect(await removeAll()).toBe(200);
+  owner = "user:other";
+  canAssignAny = true;
+  expect(await removeAll()).toBe(200);
+});

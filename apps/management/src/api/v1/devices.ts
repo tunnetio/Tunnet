@@ -315,9 +315,10 @@ const deviceTagRoutes = new Elysia()
               `Unknown tag definition(s): ${missing.join(", ")}`,
             );
           }
+          // The ones it has too: those not in the request are removed.
           const ownership = await assertCanAssignTags(
             actor.organizationId,
-            parsed.tags,
+            [...parsed.tags, ...(await listDeviceTags(params.endpointId))],
             actor,
           );
           if (!ownership.ok) {
