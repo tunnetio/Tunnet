@@ -60,5 +60,15 @@ export const registerSdkNodeResponse = z.object({
   snapshot: endpointSnapshotSchema,
 });
 
+/** Look up a network the API key may use, by its exact name. */
+export const sdkNetworkQuery = z.object({
+  name: z.string().min(1),
+});
+
+export const sdkNetworkResponse = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+});
+
 export type RegisterSdkNodeBody = z.infer<typeof registerSdkNodeBody>;
 export type RegisterSdkNodeResponse = z.infer<typeof registerSdkNodeResponse>;

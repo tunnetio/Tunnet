@@ -83,6 +83,10 @@ kubectl get crd | grep tunnet.io
 
 You should see the operator pod Running and CRDs such as `tunnetconnectors.tunnet.io`.
 
+## Upgrading
+
+If you self-host Tunnet, update the management API before the operator. `networkRef.name` needs a management API that can look up networks by name.
+
 ## Next step
 
 Create a [TunnetConnector](/integrations/kubernetes/connector) so the cluster joins your mesh network.

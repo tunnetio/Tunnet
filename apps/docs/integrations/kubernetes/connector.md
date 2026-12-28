@@ -37,7 +37,7 @@ kubectl describe tnc production-cluster
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `networkRef.name` or `networkRef.id` | Yes | Tunnet network to join |
+| `networkRef.name` or `networkRef.id` | Yes | Tunnet network to join. A name is looked up when a node enrolls, and has to be a network the API key can use |
 | `subnetRouter.routes` | Yes (may be empty) | Extra CIDRs to advertise (e.g. `10.244.0.0/16`) |
 | `subnetRouter.autoDiscoverClusterCidrs` | No | When `true`, discover and advertise cluster pod/Service CIDRs |
 | `replicas` | No | Connector pods (default `1`) |

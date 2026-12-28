@@ -11,7 +11,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::auth::{self, AuthCredentials};
-use crate::crds::{Condition, TunnetProxyClass};
+use crate::crds::{Condition, NetworkRef, TunnetProxyClass};
 use crate::enroll::{self, EnrolledNode};
 use crate::resources::{self, NodeWorkloadSpec};
 use crate::{FINALIZER, OperatorContext};
@@ -200,7 +200,7 @@ pub async fn reconcile_node_workload(
     ctx: &OperatorContext,
     creds: &AuthCredentials,
     workload: &NodeWorkloadSpec,
-    network_id: Uuid,
+    network_ref: &NetworkRef,
     kind: &str,
     labels: Option<&std::collections::HashMap<String, String>>,
     tags: Option<&[String]>,
@@ -252,6 +252,7 @@ pub async fn reconcile_node_workload(
             }
             existing
         } else {
+            let network_id = enroll::resolve_network_id(creds, network_ref).await?;
             let node =
                 enroll::enroll_node(ctx, creds, network_id, &hostname, kind, labels, tags).await?;
             resources::upsert_node_secret(

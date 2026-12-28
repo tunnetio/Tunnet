@@ -58,7 +58,6 @@ async fn apply(
 
         let creds =
             load_credentials_for_crd(&ctx, obj.spec.auth_secret_ref.as_ref(), None, None).await?;
-        let network_id = obj.spec.network_ref.network_id()?;
 
         let workload_name = format!("tne-{namespace}-{name}");
         let proxy_class = load_proxy_class(&ctx, None).await?;
@@ -97,7 +96,7 @@ async fn apply(
             &ctx,
             &creds,
             &workload,
-            network_id,
+            &obj.spec.network_ref,
             "k8s-egress",
             Some(&labels),
             None,

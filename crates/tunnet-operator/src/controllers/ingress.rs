@@ -61,13 +61,10 @@ async fn apply(
 
         let creds =
             load_credentials_for_crd(&ctx, obj.spec.auth_secret_ref.as_ref(), None, None).await?;
-        let network_id = obj.spec.network_ref.network_id()?;
 
         let backend = resolve_service_cluster_ip(&ctx, &namespace, &obj.spec.service.name).await?;
         let workload_name = format!("tni-{namespace}-{name}");
         let proxy_class = load_proxy_class(&ctx, None).await?;
-
-        let mesh_hostname = format!("{}.{}.tunnet", obj.spec.serve.hostname, network_id);
 
         let workload = NodeWorkloadSpec {
             name: workload_name.clone(),
@@ -100,7 +97,7 @@ async fn apply(
             &ctx,
             &creds,
             &workload,
-            network_id,
+            &obj.spec.network_ref,
             "k8s-ingress",
             Some(&labels),
             obj.spec.serve.acl.as_ref().map(|a| a.allow_tags.as_slice()),
@@ -108,10 +105,13 @@ async fn apply(
         .await?;
 
         let mesh_ip = nodes.first().map(|n| n.mesh_ip.clone());
+        let mesh_hostname = nodes
+            .first()
+            .map(|n| format!("{}.{}.tunnet", obj.spec.serve.hostname, n.network_id));
 
         let status = TunnetIngressStatus {
             conditions: vec![ready_condition("IngressReady", true, None)],
-            mesh_hostname: Some(mesh_hostname),
+            mesh_hostname,
             mesh_ip,
             observed_generation: Some(set_observed_generation(generation)),
         };

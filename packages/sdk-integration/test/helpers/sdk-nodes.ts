@@ -1,4 +1,7 @@
-import { registerSdkNodeResponse } from "@tunnet/api/management";
+import {
+  registerSdkNodeResponse,
+  sdkNetworkResponse,
+} from "@tunnet/api/management";
 
 export type RegisterSdkNodeResult = {
   organizationId: string;
@@ -40,6 +43,25 @@ export async function registerSdkNode(input: {
     | RegisterSdkNodeResult
     | { error: string };
   return { status: response.status, body };
+}
+
+export async function findSdkNetwork(input: {
+  managementUrl: string;
+  orgId: string;
+  apiKeySecret: string;
+  name: string;
+}) {
+  const query = new URLSearchParams({ name: input.name });
+  const response = await fetch(
+    `${input.managementUrl}/api/v1/organizations/${input.orgId}/sdk-nodes/network?${query}`,
+    { headers: { Authorization: `Bearer ${input.apiKeySecret}` } },
+  );
+  return {
+    status: response.status,
+    network: response.ok
+      ? sdkNetworkResponse.parse(await response.json())
+      : null,
+  };
 }
 
 export function expectRegisterSuccess(result: {

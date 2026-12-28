@@ -3,6 +3,7 @@ import {
   registerSdkNodeBody,
   SDK_ENROLL_SCOPE,
   SDK_MANAGE_SCOPE,
+  sdkNetworkQuery,
 } from "@tunnet/api/management";
 import { schema } from "@tunnet/db";
 import { formatIpv4Cidr } from "@tunnet/ip";
@@ -62,6 +63,30 @@ export const sdkNodesRoutes = new Elysia()
   .use(apiKeyAuthPlugin)
   .use(requireApiKey)
   .use(requireEnrollOrManage())
+  .get(
+    "/organizations/:orgId/sdk-nodes/network",
+    async ({ apiKeyAuth, params, query }) => {
+      const auth = getApiKeyAuth({ apiKeyAuth });
+      if (auth.organizationId !== params.orgId) {
+        return forbidden();
+      }
+
+      const { name } = sdkNetworkQuery.parse(query);
+      const network = await db.query.networks.findFirst({
+        where: and(
+          eq(schema.networks.organizationId, params.orgId),
+          eq(schema.networks.name, name),
+        ),
+        columns: { id: true, name: true },
+      });
+      // Same answer for a missing and a forbidden network, so that a restricted
+      // key cannot probe for names.
+      if (!network || !canAccessNetwork(auth, network.id)) {
+        return notFound("Network not found");
+      }
+      return { id: network.id, name: network.name };
+    },
+  )
   .post(
     "/organizations/:orgId/networks/:networkId/sdk-nodes",
     async ({ apiKeyAuth, params, body, request }) => {

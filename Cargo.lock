@@ -9109,6 +9109,7 @@ dependencies = [
  "metrics",
  "metrics-exporter-prometheus",
  "rcgen",
+ "reqwest",
  "rustls",
  "rustls-pemfile",
  "schemars 1.2.2",

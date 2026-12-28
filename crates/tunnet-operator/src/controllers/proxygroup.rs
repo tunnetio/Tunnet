@@ -57,7 +57,6 @@ async fn apply(
     let result: Result<Action, ReconcileError> = async {
         let creds =
             load_credentials_for_crd(&ctx, obj.spec.auth_secret_ref.as_ref(), None, None).await?;
-        let network_id = obj.spec.network_ref.network_id()?;
 
         let workload_name = format!("tnpg-{name}");
         let proxy_class = load_proxy_class(&ctx, obj.spec.proxy_class_ref.as_deref()).await?;
@@ -79,7 +78,7 @@ async fn apply(
             &ctx,
             &creds,
             &workload,
-            network_id,
+            &obj.spec.network_ref,
             kind,
             Some(&labels),
             None,
