@@ -86,16 +86,14 @@ pub async fn enroll_node(
     })
 }
 
-pub async fn deregister_nodes(
+pub async fn deregister_node(
     creds: &AuthCredentials,
-    items: &[(Uuid, String)],
-) -> anyhow::Result<u32> {
-    if items.is_empty() {
-        return Ok(0);
-    }
-    let refs: Vec<(Uuid, &str)> = items.iter().map(|(n, e)| (*n, e.as_str())).collect();
+    network_id: Uuid,
+    endpoint_id: &str,
+) -> anyhow::Result<()> {
     let client = ManagementClient::new(creds.management_url.clone())?;
     client
-        .delete_devices(&creds.api_key, &creds.org_id, &refs)
-        .await
+        .delete_devices(&creds.api_key, &creds.org_id, &[(network_id, endpoint_id)])
+        .await?;
+    Ok(())
 }
