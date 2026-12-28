@@ -220,6 +220,29 @@ export const sdkNodesRoutes = new Elysia()
           if (!canAccessNetwork(auth, item.networkId)) {
             continue;
           }
+          // A node can already be gone, e.g. removed in the dashboard or expired.
+          // The lock keeps a concurrent removal from invalidating the check.
+          const [membership] = await tx
+            .select({ endpointId: schema.networkMemberships.endpointId })
+            .from(schema.networkMemberships)
+            .innerJoin(
+              schema.devices,
+              eq(
+                schema.devices.endpointId,
+                schema.networkMemberships.endpointId,
+              ),
+            )
+            .where(
+              and(
+                eq(schema.devices.organizationId, auth.organizationId),
+                eq(schema.networkMemberships.networkId, item.networkId),
+                eq(schema.networkMemberships.endpointId, item.endpointId),
+              ),
+            )
+            .for("update", { of: schema.networkMemberships });
+          if (!membership) {
+            continue;
+          }
           await removeDeviceMembership(tx, {
             organizationId: auth.organizationId,
             actor: `api_key:${auth.id}`,

@@ -10,7 +10,7 @@ function generateApiKeySecret(): { secret: string; secretPrefix: string } {
   return { secret: `tt_${segment}_${body}`, secretPrefix: segment };
 }
 
-async function insertApiKey(
+export async function insertApiKey(
   db: ReturnType<typeof createDb>,
   input: {
     organizationId: string;
