@@ -7,8 +7,7 @@ use base64::Engine;
 use k8s_openapi::api::core::v1::Container;
 use serde_json::{Value, json};
 
-use crate::INJECT_ANNOTATION;
-use crate::OperatorContext;
+use crate::{INJECT_ANNOTATION, KubeNodeConfig, OperatorContext};
 
 #[derive(Clone)]
 pub struct WebhookState {
@@ -83,7 +82,8 @@ async fn mutate(
         "allowed": true,
     });
 
-    if should_inject && let Ok(patch_bytes) = build_sidecar_patch(request.get("object"), &state.ctx)
+    if should_inject
+        && let Ok(patch_bytes) = build_sidecar_patch(request.get("object"), &state.ctx.kube_node)
     {
         let encoded = base64::engine::general_purpose::STANDARD.encode(&patch_bytes);
         response["patch"] = json!(encoded);
@@ -97,7 +97,7 @@ async fn mutate(
     })))
 }
 
-fn build_sidecar_patch(object: Option<&Value>, ctx: &OperatorContext) -> anyhow::Result<Vec<u8>> {
+fn build_sidecar_patch(object: Option<&Value>, node: &KubeNodeConfig) -> anyhow::Result<Vec<u8>> {
     let annotations = object
         .and_then(|o| o.get("metadata"))
         .and_then(|m| m.get("annotations"))
@@ -115,8 +115,8 @@ fn build_sidecar_patch(object: Option<&Value>, ctx: &OperatorContext) -> anyhow:
 
     let sidecar = Container {
         name: "tunnet-sidecar".into(),
-        image: Some(ctx.kube_node_image.clone()),
-        image_pull_policy: Some("IfNotPresent".into()),
+        image: Some(node.image.clone()),
+        image_pull_policy: Some(node.image_pull_policy.as_str().into()),
         env: Some(vec![
             k8s_openapi::api::core::v1::EnvVar {
                 name: "TUNNET_MODE".into(),

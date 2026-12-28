@@ -43,6 +43,16 @@ spec:
                   fieldPath: metadata.name
             - name: TUNNET_KUBE_NODE_IMAGE
               value: "{{ .Values.image.kubeNode.repository }}:{{ .Values.image.kubeNode.tag }}"
+            - name: TUNNET_KUBE_NODE_IMAGE_PULL_POLICY
+              value: {{ .Values.image.kubeNode.pullPolicy | quote }}
+            {{- with .Values.imagePullSecrets }}
+            {{- $names := list }}
+            {{- range . }}
+            {{- $names = append $names .name }}
+            {{- end }}
+            - name: TUNNET_KUBE_NODE_IMAGE_PULL_SECRETS
+              value: {{ join "," $names | quote }}
+            {{- end }}
             - name: TUNNET_DEFAULT_AUTH_SECRET
               value: {{ .Values.credentials.secretName | quote }}
             - name: TUNNET_NODE_EXPIRES_IN

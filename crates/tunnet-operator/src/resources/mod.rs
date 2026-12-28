@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Context;
 use k8s_openapi::api::apps::v1::{StatefulSet, StatefulSetSpec};
@@ -12,9 +12,9 @@ use kube::api::{ObjectMeta, Patch, PatchParams};
 use kube::{Api, ResourceExt};
 use tunnet_core::PersistedState;
 
-use crate::OperatorContext;
 use crate::crds::TunnetProxyClass;
 use crate::enroll::EnrolledNode;
+use crate::{KubeNodeConfig, OperatorContext};
 
 pub const IDENTITY_SECRET_KEY: &str = "identity.hex";
 pub const STATE_SECRET_KEY: &str = "state.json";
@@ -177,7 +177,7 @@ pub async fn upsert_statefulset(
     spec: &NodeWorkloadSpec,
 ) -> anyhow::Result<()> {
     let sts_api: Api<StatefulSet> = Api::namespaced(ctx.client.clone(), &spec.namespace);
-    let sts = build_statefulset(ctx, spec);
+    let sts = build_statefulset(&ctx.kube_node, spec);
     let name = sts.name_any();
     let pp = PatchParams::apply("tunnet-operator").force();
     sts_api
@@ -200,7 +200,7 @@ pub async fn delete_statefulset(
     }
 }
 
-pub fn build_statefulset(ctx: &OperatorContext, spec: &NodeWorkloadSpec) -> StatefulSet {
+pub fn build_statefulset(node: &KubeNodeConfig, spec: &NodeWorkloadSpec) -> StatefulSet {
     let name = statefulset_name(&spec.name);
     let mut labels = spec.labels.clone();
     labels.insert("app.kubernetes.io/name".into(), "tunnet-kube-node".into());
@@ -212,7 +212,7 @@ pub fn build_statefulset(ctx: &OperatorContext, spec: &NodeWorkloadSpec) -> Stat
     let mut resources = None;
     let mut tolerations = Vec::new();
     let mut node_selector = BTreeMap::new();
-    let mut image_pull_secrets = Vec::new();
+    let mut image_pull_secrets: BTreeSet<_> = node.image_pull_secrets.iter().cloned().collect();
 
     if let Some(pc) = &spec.proxy_class {
         pod_labels.extend(pc.spec.pod.labels.clone());
@@ -246,15 +246,13 @@ pub fn build_statefulset(ctx: &OperatorContext, spec: &NodeWorkloadSpec) -> Stat
             })
             .collect();
         node_selector = pc.spec.pod.node_selector.clone();
-        image_pull_secrets = pc
-            .spec
-            .pod
-            .image_pull_secrets
-            .iter()
-            .map(|s| k8s_openapi::api::core::v1::LocalObjectReference {
-                name: s.name.clone(),
-            })
-            .collect();
+        image_pull_secrets.extend(
+            pc.spec
+                .pod
+                .image_pull_secrets
+                .iter()
+                .map(|s| s.name.clone()),
+        );
     }
 
     let metrics_port = spec
@@ -297,8 +295,8 @@ pub fn build_statefulset(ctx: &OperatorContext, spec: &NodeWorkloadSpec) -> Stat
 
     let container = Container {
         name: "tunnet-kube-node".into(),
-        image: Some(ctx.kube_node_image.clone()),
-        image_pull_policy: Some("Never".into()),
+        image: Some(node.image.clone()),
+        image_pull_policy: Some(node.image_pull_policy.as_str().into()),
         env: Some(env),
         ports: Some(vec![
             ContainerPort {
@@ -375,7 +373,12 @@ pub fn build_statefulset(ctx: &OperatorContext, spec: &NodeWorkloadSpec) -> Stat
         image_pull_secrets: if image_pull_secrets.is_empty() {
             None
         } else {
-            Some(image_pull_secrets)
+            Some(
+                image_pull_secrets
+                    .into_iter()
+                    .map(|name| k8s_openapi::api::core::v1::LocalObjectReference { name })
+                    .collect(),
+            )
         },
         security_context: Some(PodSecurityContext::default()),
         host_aliases: host_gateway_aliases(),
@@ -435,4 +438,68 @@ fn host_gateway_aliases() -> Option<Vec<k8s_openapi::api::core::v1::HostAlias>> 
 /// Build per-ordinal secret data for standalone single-replica workloads.
 pub fn persisted_state_json(state: &PersistedState) -> anyhow::Result<String> {
     Ok(serde_json::to_string(state)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ImagePullPolicy;
+
+    fn pod_spec(node: &KubeNodeConfig, proxy_class: Option<TunnetProxyClass>) -> PodSpec {
+        let spec = NodeWorkloadSpec {
+            name: "tnc-test".into(),
+            namespace: "tunnet-system".into(),
+            mode: "connector".into(),
+            replicas: 1,
+            labels: BTreeMap::new(),
+            proxy_class,
+            extra_env: Vec::new(),
+        };
+        build_statefulset(node, &spec)
+            .spec
+            .and_then(|s| s.template.spec)
+            .expect("pod spec")
+    }
+
+    #[test]
+    fn node_pods_use_the_configured_image_and_pull_policy() {
+        let node = KubeNodeConfig {
+            image: "registry.example/node:1".into(),
+            image_pull_policy: ImagePullPolicy::Always,
+            image_pull_secrets: Vec::new(),
+        };
+        let pod = pod_spec(&node, None);
+        let container = &pod.containers[0];
+        assert_eq!(container.image.as_deref(), Some("registry.example/node:1"));
+        assert_eq!(container.image_pull_policy.as_deref(), Some("Always"));
+    }
+
+    #[test]
+    fn pull_secrets_of_the_operator_and_the_proxy_class_are_merged() {
+        let node = KubeNodeConfig {
+            image: "node".into(),
+            image_pull_policy: ImagePullPolicy::IfNotPresent,
+            image_pull_secrets: vec!["registry".into(), "shared".into()],
+        };
+        let class: TunnetProxyClass = serde_json::from_value(serde_json::json!({
+            "apiVersion": "tunnet.io/v1alpha1",
+            "kind": "TunnetProxyClass",
+            "metadata": { "name": "private" },
+            "spec": { "pod": { "imagePullSecrets": [{ "name": "shared" }, { "name": "class" }] } },
+        }))
+        .expect("proxy class");
+
+        let names = |pod: PodSpec| -> Vec<String> {
+            pod.image_pull_secrets
+                .unwrap_or_default()
+                .into_iter()
+                .map(|s| s.name)
+                .collect()
+        };
+        assert_eq!(names(pod_spec(&node, None)), ["registry", "shared"]);
+        assert_eq!(
+            names(pod_spec(&node, Some(class))),
+            ["class", "registry", "shared"]
+        );
+    }
 }

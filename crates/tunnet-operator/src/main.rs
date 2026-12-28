@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 use tunnet_operator::{
-    DEFAULT_NAMESPACE, KUBE_NODE_IMAGE_ENV, RunConfig, build_client, controllers,
-    crds::AuthSecretRef, health, leader, webhook,
+    DEFAULT_NAMESPACE, ImagePullPolicy, KUBE_NODE_IMAGE_ENV, KubeNodeConfig, RunConfig,
+    build_client, controllers, crds::AuthSecretRef, health, leader, webhook,
 };
 
 #[derive(Parser, Debug)]
@@ -34,6 +34,23 @@ struct RunArgs {
     /// Image for tunnet-kube-node pods.
     #[arg(long, env = KUBE_NODE_IMAGE_ENV, default_value = "ghcr.io/tunnet/tunnet-kube-node:latest")]
     kube_node_image: String,
+
+    /// Image pull policy for tunnet-kube-node containers.
+    #[arg(
+        long,
+        env = "TUNNET_KUBE_NODE_IMAGE_PULL_POLICY",
+        value_enum,
+        default_value = "IfNotPresent"
+    )]
+    kube_node_image_pull_policy: ImagePullPolicy,
+
+    /// Image pull secrets for tunnet-kube-node pods (comma-separated names).
+    #[arg(
+        long,
+        env = "TUNNET_KUBE_NODE_IMAGE_PULL_SECRETS",
+        value_delimiter = ','
+    )]
+    kube_node_image_pull_secrets: Vec<String>,
 
     /// Default auth secret name in the operator namespace.
     #[arg(long, env = "TUNNET_DEFAULT_AUTH_SECRET")]
@@ -102,7 +119,11 @@ async fn run(args: RunArgs) -> anyhow::Result<()> {
     let config = RunConfig {
         namespace: args.namespace.clone(),
         pod_name: args.pod_name,
-        kube_node_image: args.kube_node_image,
+        kube_node: KubeNodeConfig {
+            image: args.kube_node_image,
+            image_pull_policy: args.kube_node_image_pull_policy,
+            image_pull_secrets: args.kube_node_image_pull_secrets,
+        },
         node_expires_in: args.node_expires_in,
         default_auth_secret,
         health_addr: args.health_addr,

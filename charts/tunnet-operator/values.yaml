@@ -12,6 +12,8 @@ image:
     tag: "0.6.0"
     pullPolicy: IfNotPresent
 
+# Used by the operator pod and by the connector and proxy pods it creates. Ingress, tunnel
+# and egress pods run in their resource's namespace, so the Secret has to exist there too.
 imagePullSecrets: []
 
 replicaCount: 1
