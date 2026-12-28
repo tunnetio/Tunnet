@@ -136,26 +136,13 @@ async fn cleanup(
     let workload_name = format!("tnpg-{name}");
     let creds =
         load_credentials_for_crd(&ctx, obj.spec.auth_secret_ref.as_ref(), None, None).await?;
-    let network_id = obj.spec.network_ref.network_id()?;
-
-    let pairs: Vec<_> = obj
-        .status
-        .as_ref()
-        .map(|s| {
-            s.nodes
-                .iter()
-                .map(|n| (network_id, n.endpoint_id.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
 
     cleanup_node_workload(
-        &ctx,
+        &ctx.client,
         &creds,
         &ctx.operator_namespace,
         &workload_name,
         obj.spec.replicas.max(1),
-        &pairs,
     )
     .await?;
 

@@ -9,7 +9,7 @@ use k8s_openapi::api::core::v1::{
 use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::LabelSelector;
 use kube::api::{ObjectMeta, Patch, PatchParams};
-use kube::{Api, ResourceExt};
+use kube::{Api, Client, ResourceExt};
 use tunnet_core::PersistedState;
 
 use crate::OperatorContext;
@@ -39,13 +39,13 @@ pub fn statefulset_name(workload: &str) -> String {
 }
 
 pub async fn load_node_secret(
-    ctx: &OperatorContext,
+    client: &Client,
     namespace: &str,
     secret_name: &str,
 ) -> anyhow::Result<Option<EnrolledNode>> {
     use tunnet_core::{AgentIdentity, ManagedState, PersistedState};
 
-    let secrets: Api<Secret> = Api::namespaced(ctx.client.clone(), namespace);
+    let secrets: Api<Secret> = Api::namespaced(client.clone(), namespace);
     let secret = match secrets.get(secret_name).await {
         Ok(s) => s,
         Err(kube::Error::Api(e)) if e.is_not_found() => return Ok(None),
@@ -159,12 +159,8 @@ pub async fn upsert_node_secret(
     Ok(())
 }
 
-pub async fn delete_secret(
-    ctx: &OperatorContext,
-    namespace: &str,
-    name: &str,
-) -> anyhow::Result<()> {
-    let secrets: Api<Secret> = Api::namespaced(ctx.client.clone(), namespace);
+pub async fn delete_secret(client: &Client, namespace: &str, name: &str) -> anyhow::Result<()> {
+    let secrets: Api<Secret> = Api::namespaced(client.clone(), namespace);
     match secrets.delete(name, &Default::default()).await {
         Ok(_) => Ok(()),
         Err(kube::Error::Api(e)) if e.is_not_found() => Ok(()),
@@ -188,11 +184,11 @@ pub async fn upsert_statefulset(
 }
 
 pub async fn delete_statefulset(
-    ctx: &OperatorContext,
+    client: &Client,
     namespace: &str,
     name: &str,
 ) -> anyhow::Result<()> {
-    let sts_api: Api<StatefulSet> = Api::namespaced(ctx.client.clone(), namespace);
+    let sts_api: Api<StatefulSet> = Api::namespaced(client.clone(), namespace);
     match sts_api.delete(name, &Default::default()).await {
         Ok(_) => Ok(()),
         Err(kube::Error::Api(e)) if e.is_not_found() => Ok(()),

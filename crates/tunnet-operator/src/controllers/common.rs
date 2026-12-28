@@ -219,7 +219,7 @@ pub async fn reconcile_node_workload(
         // Reuse an existing identity Secret - re-enrolling every reconcile burns
         // mesh IPs and restarts pods (status patches re-trigger the controller).
         let node = if let Some(mut existing) =
-            resources::load_node_secret(ctx, &workload.namespace, &secret_name).await?
+            resources::load_node_secret(&ctx.client, &workload.namespace, &secret_name).await?
         {
             let needs_url_refresh = match &existing.persisted {
                 PersistedState::Managed(ManagedState { control_url, .. }) => {
@@ -270,21 +270,31 @@ pub async fn reconcile_node_workload(
     Ok(nodes)
 }
 
+/// Remove a workload and the nodes enrolled for it.
+///
+/// Each node Secret is deleted only after its node is deregistered: it holds the
+/// endpoint ID a retry needs.
 pub async fn cleanup_node_workload(
-    ctx: &OperatorContext,
+    client: &Client,
     creds: &AuthCredentials,
     namespace: &str,
     workload_name: &str,
     replicas: u32,
-    endpoint_ids: &[(Uuid, String)],
 ) -> anyhow::Result<()> {
-    resources::delete_statefulset(ctx, namespace, &resources::statefulset_name(workload_name))
-        .await?;
+    resources::delete_statefulset(
+        client,
+        namespace,
+        &resources::statefulset_name(workload_name),
+    )
+    .await?;
     for ordinal in 0..replicas {
         let secret_name = resources::node_secret_name(workload_name, ordinal);
-        resources::delete_secret(ctx, namespace, &secret_name).await?;
+        let Some(node) = resources::load_node_secret(client, namespace, &secret_name).await? else {
+            continue;
+        };
+        enroll::deregister_node(creds, node.network_id, &node.endpoint_id).await?;
+        resources::delete_secret(client, namespace, &secret_name).await?;
     }
-    let _ = enroll::deregister_nodes(creds, endpoint_ids).await?;
     Ok(())
 }
 
@@ -323,4 +333,147 @@ pub fn nodes_from_status(
             },
         )
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use axum::body::Bytes;
+    use axum::http::{Method, StatusCode, Uri};
+    use axum::response::IntoResponse;
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD as BASE64;
+    use serde_json::{Value, json};
+    use tunnet_core::{AgentIdentity, ManagedState, PersistedState};
+
+    use super::*;
+
+    const NODE_SECRET: &str = "/api/v1/namespaces/apps/secrets/tni-apps-web-node-0";
+    const STATEFULSET: &str = "/apis/apps/v1/namespaces/apps/statefulsets/tni-apps-web";
+    const SDK_NODES: &str = "/api/v1/organizations/org/sdk-nodes";
+
+    type Requests = Arc<Mutex<Vec<(Method, String, Value)>>>;
+
+    fn node_secret(network_id: Uuid, endpoint_id: &str) -> Value {
+        let state = PersistedState::Managed(ManagedState {
+            control_url: "https://control.example".into(),
+            network_name: "production".into(),
+            network_id,
+            organization_id: "org".into(),
+            enrolled_at: Timestamp::UNIX_EPOCH,
+            management_url: None,
+            dashboard_url: None,
+            local_ui: Default::default(),
+        });
+        let identity = AgentIdentity::from_bytes([7; 32]);
+        json!({
+            "apiVersion": "v1",
+            "kind": "Secret",
+            "metadata": { "name": "tni-apps-web-node-0" },
+            "data": {
+                "identity.hex": BASE64.encode(hex::encode(identity.secret_bytes)),
+                "state.json": BASE64.encode(serde_json::to_vec(&state).unwrap()),
+                "endpointId": BASE64.encode(endpoint_id),
+            },
+        })
+    }
+
+    /// Serve the Kubernetes and management APIs and run the cleanup of `tni-apps-web`.
+    async fn clean_up(
+        secret: Option<Value>,
+        deregister_status: StatusCode,
+    ) -> (anyhow::Result<()>, Vec<(Method, String, Value)>) {
+        let requests = Requests::default();
+        let seen = requests.clone();
+        let app = axum::Router::new().fallback(move |method: Method, uri: Uri, body: Bytes| {
+            let path = uri.path().to_string();
+            let body = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            seen.lock()
+                .unwrap()
+                .push((method.clone(), path.clone(), body));
+            let not_found = json!({
+                "kind": "Status", "apiVersion": "v1", "status": "Failure",
+                "reason": "NotFound", "message": "not found", "code": 404,
+            });
+            let (status, reply) = match (method, path.as_str(), &secret) {
+                (Method::GET, NODE_SECRET, Some(secret)) => (StatusCode::OK, secret.clone()),
+                (Method::DELETE, NODE_SECRET | STATEFULSET, _) => (
+                    StatusCode::OK,
+                    json!({ "kind": "Status", "apiVersion": "v1", "status": "Success" }),
+                ),
+                (Method::DELETE, SDK_NODES, _) => (deregister_status, json!({ "deleted": 1 })),
+                _ => (StatusCode::NOT_FOUND, not_found),
+            };
+            async move { (status, axum::Json(reply)).into_response() }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+
+        let client = Client::try_from(kube::Config::new(url.parse().unwrap())).unwrap();
+        let creds = AuthCredentials {
+            api_key: "key".into(),
+            org_id: "org".into(),
+            control_url: url.clone(),
+            management_url: url,
+        };
+        let result = cleanup_node_workload(&client, &creds, "apps", "tni-apps-web", 1).await;
+        let requests = std::mem::take(&mut *requests.lock().unwrap());
+        (result, requests)
+    }
+
+    fn run<T>(test: impl Future<Output = T>) -> T {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        // SAFETY: set before the runtime starts; every test writes the same value.
+        unsafe { std::env::set_var("TUNNET_ALLOW_PRIVATE_CONTROL_ENDPOINTS", "1") };
+        tokio::runtime::Runtime::new().unwrap().block_on(test)
+    }
+
+    fn deletes(requests: &[(Method, String, Value)]) -> Vec<&str> {
+        requests
+            .iter()
+            .filter(|(method, ..)| method == Method::DELETE)
+            .map(|(_, path, _)| path.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn cleanup_deregisters_the_enrolled_endpoint_before_deleting_its_secret() {
+        let network_id = Uuid::from_u128(1);
+        let (result, requests) = run(clean_up(
+            Some(node_secret(network_id, "endpoint")),
+            StatusCode::OK,
+        ));
+
+        result.expect("cleanup");
+        assert_eq!(deletes(&requests), [STATEFULSET, SDK_NODES, NODE_SECRET]);
+        let (.., body) = requests
+            .iter()
+            .find(|(_, path, _)| path == SDK_NODES)
+            .unwrap();
+        assert_eq!(
+            body,
+            &json!({ "items": [{ "networkId": network_id, "endpointId": "endpoint" }] })
+        );
+    }
+
+    #[test]
+    fn cleanup_keeps_the_secret_when_deregistration_fails() {
+        let (result, requests) = run(clean_up(
+            Some(node_secret(Uuid::from_u128(1), "endpoint")),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ));
+
+        assert!(result.is_err());
+        assert_eq!(deletes(&requests), [STATEFULSET, SDK_NODES]);
+    }
+
+    #[test]
+    fn cleanup_succeeds_when_no_node_was_enrolled() {
+        let (result, requests) = run(clean_up(None, StatusCode::OK));
+
+        result.expect("cleanup");
+        assert_eq!(deletes(&requests), [STATEFULSET]);
+    }
 }

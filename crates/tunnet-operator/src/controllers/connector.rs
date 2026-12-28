@@ -160,25 +160,12 @@ async fn cleanup(
     )
     .await?;
 
-    let network_id = obj.spec.network_ref.network_id()?;
-    let endpoint_pairs: Vec<_> = obj
-        .status
-        .as_ref()
-        .map(|s| {
-            s.nodes
-                .iter()
-                .map(|n| (network_id, n.endpoint_id.clone()))
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-
     cleanup_node_workload(
-        &ctx,
+        &ctx.client,
         &creds,
         &ctx.operator_namespace,
         &workload_name,
         obj.spec.replicas.max(1),
-        &endpoint_pairs,
     )
     .await?;
 

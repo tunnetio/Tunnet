@@ -178,10 +178,8 @@ async fn cleanup(
     let workload_name = format!("tnt-{namespace}-{name}");
     let creds =
         load_credentials_for_crd(&ctx, obj.spec.auth_secret_ref.as_ref(), None, None).await?;
-    let network_id = obj.spec.network_ref.network_id()?;
-    let pairs = vec![(network_id, name.clone())];
 
-    cleanup_node_workload(&ctx, &creds, &namespace, &workload_name, 1, &pairs).await?;
+    cleanup_node_workload(&ctx.client, &creds, &namespace, &workload_name, 1).await?;
     Ok(Action::await_change())
 }
 
