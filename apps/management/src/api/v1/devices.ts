@@ -36,7 +36,6 @@ import {
   ensureTagDefinitionsExist,
   listDeviceTags,
   listDeviceTagsForEndpoints,
-  replaceDeviceTags,
 } from "../../lib/tag-ownership";
 import { getAuth, requireAuth, requirePermission } from "./middleware/authz";
 import { badRequest, forbidden, notFound } from "./middleware/session";
@@ -315,10 +314,10 @@ const deviceTagRoutes = new Elysia()
               `Unknown tag definition(s): ${missing.join(", ")}`,
             );
           }
-          // The ones it has too: those not in the request are removed.
+          const current = await listDeviceTags(params.endpointId);
           const ownership = await assertCanAssignTags(
             actor.organizationId,
-            [...parsed.tags, ...(await listDeviceTags(params.endpointId))],
+            [...parsed.tags, ...current],
             actor,
           );
           if (!ownership.ok) {
@@ -326,9 +325,11 @@ const deviceTagRoutes = new Elysia()
           }
 
           const tags = await db.transaction(async (tx) => {
-            const next = await replaceDeviceTags(
+            // Only what was checked: a tag added in the meantime stays.
+            const next = await applyDeviceTagChanges(
               params.endpointId,
               parsed.tags,
+              current,
               tx,
             );
             await writeAudit(tx, {

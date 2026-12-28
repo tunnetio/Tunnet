@@ -9,7 +9,8 @@ import {
   oauthClientResource,
   oauthResource,
 } from "@tunnet/db/schema";
-import { getTableColumns, getTableName } from "drizzle-orm";
+import { getTableColumns, getTableName, type SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 for (const table of [
   oauthResource,
@@ -176,18 +177,34 @@ test("replacing device tags takes the right to the tags it removes", async () =>
   process.env.DATABASE_URL ??= "postgres://test:test@127.0.0.1:1/unused";
   let owner = "user:other";
   let canAssignAny = false;
-  const replace = mock(async () => []);
+  const deleted: unknown[][] = [];
+  const query = {
+    devices: { findFirst: async () => ({ endpointId: "e" }) },
+    deviceTags: { findMany: async () => [{ tag: "a" }] },
+    tagDefinitions: {
+      findFirst: async () => ({ name: "a", owners: [owner] }),
+    },
+  };
+  const tx = {
+    query,
+    delete: () => ({
+      where: async (condition: SQL) => {
+        deleted.push(new PgDialect().sqlToQuery(condition).params);
+      },
+    }),
+  };
   mock.module("./lib/db", () => ({
     db: {
-      query: {
-        devices: { findFirst: async () => ({ endpointId: "e" }) },
-        deviceTags: { findMany: async () => [{ tag: "a" }] },
-        tagDefinitions: {
-          findFirst: async () => ({ name: "a", owners: [owner] }),
-        },
-      },
-      transaction: replace,
+      query,
+      transaction: (run: (conn: typeof tx) => Promise<unknown>) => run(tx),
     },
+  }));
+  const audit = await import("./lib/audit");
+  mock.module("./lib/audit", () => ({ ...audit, writeAudit: async () => {} }));
+  const notify = await import("./lib/notify");
+  mock.module("./lib/notify", () => ({
+    ...notify,
+    bumpOrgAndNotify: async () => {},
   }));
   mock.module("./auth", () => ({
     auth: {
@@ -215,9 +232,11 @@ test("replacing device tags takes the right to the tags it removes", async () =>
   };
 
   expect(await removeAll()).toBe(403);
-  expect(replace).not.toHaveBeenCalled();
+  expect(deleted).toEqual([]);
   owner = "user:u";
   expect(await removeAll()).toBe(200);
+  // By name: one that somebody adds after the check is not removed with them.
+  expect(deleted).toEqual([["e", "a"]]);
   owner = "user:other";
   canAssignAny = true;
   expect(await removeAll()).toBe(200);
