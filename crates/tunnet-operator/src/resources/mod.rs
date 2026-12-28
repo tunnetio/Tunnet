@@ -378,7 +378,6 @@ pub fn build_statefulset(ctx: &OperatorContext, spec: &NodeWorkloadSpec) -> Stat
             Some(image_pull_secrets)
         },
         security_context: Some(PodSecurityContext::default()),
-        host_aliases: host_gateway_aliases(),
         ..Default::default()
     };
 
@@ -415,21 +414,6 @@ pub fn build_statefulset(ctx: &OperatorContext, spec: &NodeWorkloadSpec) -> Stat
         }),
         ..Default::default()
     }
-}
-
-/// Optional IPv4 host gateway for kind/Docker Desktop (TUNNET_HOST_GATEWAY).
-fn host_gateway_aliases() -> Option<Vec<k8s_openapi::api::core::v1::HostAlias>> {
-    let ip = std::env::var("TUNNET_HOST_GATEWAY").unwrap_or_else(|_| "192.168.65.254".into());
-    if ip.is_empty() {
-        return None;
-    }
-    Some(vec![k8s_openapi::api::core::v1::HostAlias {
-        ip,
-        hostnames: Some(vec![
-            "host.docker.internal".into(),
-            "gateway.docker.internal".into(),
-        ]),
-    }])
 }
 
 /// Build per-ordinal secret data for standalone single-replica workloads.
