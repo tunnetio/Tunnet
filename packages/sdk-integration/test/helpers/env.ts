@@ -14,7 +14,7 @@ export type TestEnv = {
 };
 
 function parseApiKeyPrefix(secret: string): string | null {
-  const match = /^tt_([^_]+)_/.exec(secret);
+  const match = /^tt_(.{8})_/.exec(secret);
   return match?.[1] ?? null;
 }
 
