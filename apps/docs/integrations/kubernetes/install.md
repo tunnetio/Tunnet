@@ -57,6 +57,8 @@ The chart installs:
 | `credentials.create` | `false` | Set `true` only if you want Helm to create the Secret from values (prefer a manually created Secret in production) |
 | `nodeExpiresIn` | `24h` | Inactivity window applied to operator-managed nodes |
 | `image.operator.tag` / `image.kubeNode.tag` | chart `appVersion` | Operator and node images |
+| `image.operator.pullPolicy` / `image.kubeNode.pullPolicy` | `IfNotPresent` | Image pull policies; the `kubeNode` one applies to connector, proxy and sidecar containers |
+| `imagePullSecrets` | `[]` | Registry Secrets (`- name: ...`) for the operator, connector and proxy pods. Ingress, tunnel and egress pods run in their resource's namespace, so create the Secret there too. When set, Kubernetes ignores the pull secrets of the pods' ServiceAccount |
 | `webhook.enabled` | `true` | Admission webhook |
 
 Example override file:

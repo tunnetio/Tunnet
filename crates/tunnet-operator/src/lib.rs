@@ -21,12 +21,39 @@ pub const DEFAULT_NAMESPACE: &str = "tunnet-system";
 pub const INJECT_ANNOTATION: &str = "tunnet.io/inject";
 pub const KUBE_NODE_IMAGE_ENV: &str = "TUNNET_KUBE_NODE_IMAGE";
 
+#[derive(Clone, Copy, Debug, Deserialize, clap::ValueEnum)]
+#[value(rename_all = "PascalCase")]
+pub enum ImagePullPolicy {
+    Always,
+    IfNotPresent,
+    Never,
+}
+
+impl ImagePullPolicy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Always => "Always",
+            Self::IfNotPresent => "IfNotPresent",
+            Self::Never => "Never",
+        }
+    }
+}
+
+/// Settings shared by every tunnet-kube-node container the operator creates.
+#[derive(Clone, Debug, Deserialize)]
+pub struct KubeNodeConfig {
+    pub image: String,
+    pub image_pull_policy: ImagePullPolicy,
+    /// Secret names, resolved in the namespace of each pod.
+    pub image_pull_secrets: Vec<String>,
+}
+
 #[derive(Clone)]
 pub struct OperatorContext {
     pub client: Client,
     pub operator_namespace: String,
     pub pod_name: String,
-    pub kube_node_image: String,
+    pub kube_node: KubeNodeConfig,
     pub node_expires_in: String,
     pub default_auth_secret: Option<AuthSecretRef>,
     pub health_addr: std::net::SocketAddr,
@@ -38,7 +65,7 @@ pub struct OperatorContext {
 pub struct RunConfig {
     pub namespace: String,
     pub pod_name: String,
-    pub kube_node_image: String,
+    pub kube_node: KubeNodeConfig,
     pub node_expires_in: String,
     pub default_auth_secret: Option<AuthSecretRef>,
     pub health_addr: std::net::SocketAddr,
@@ -52,7 +79,7 @@ impl RunConfig {
             client,
             operator_namespace: self.namespace,
             pod_name: self.pod_name,
-            kube_node_image: self.kube_node_image,
+            kube_node: self.kube_node,
             node_expires_in: self.node_expires_in,
             default_auth_secret: self.default_auth_secret,
             health_addr: self.health_addr,
