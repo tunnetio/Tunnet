@@ -103,6 +103,19 @@ export async function resolveOrgContext(
   };
 }
 
+/** Whether the caller's roles, custom ones included, grant `permissions`. */
+export async function hasOrgPermission(
+  headers: Headers,
+  organizationId: string,
+  permissions: Record<string, string[]>,
+): Promise<boolean> {
+  const result = await auth.api.hasPermission({
+    headers,
+    body: { organizationId, permissions },
+  });
+  return result?.success === true;
+}
+
 export const requireAuth = new Elysia({ name: "require-auth" })
   .derive({ as: "scoped" }, async ({ request, params }) => {
     const orgId = orgIdFromParams(params) || orgIdFromPath(request.url) || "";

@@ -36,7 +36,6 @@ import {
   ensureTagDefinitionsExist,
   listDeviceTags,
   listDeviceTagsForEndpoints,
-  replaceDeviceTags,
 } from "../../lib/tag-ownership";
 import { getAuth, requireAuth, requirePermission } from "./middleware/authz";
 import { badRequest, forbidden, notFound } from "./middleware/session";
@@ -95,7 +94,7 @@ async function listDevicesOnNetwork(networkId: string) {
   );
 }
 
-export const devicesRoutes = new Elysia()
+const deviceReadRoutes = new Elysia()
   .use(requireAuth)
   .get(
     "/organizations/:orgId/networks/:networkId/devices",
@@ -224,14 +223,21 @@ export const devicesRoutes = new Elysia()
       if (!device) return notFound("Device not found");
       return { tags: await listDeviceTags(params.endpointId) };
     },
-  )
+  );
+
+const deviceTagRoutes = new Elysia()
+  // Not behind requireAuth, which turns API keys away: requireTagAccess takes both.
   .group("", (app) =>
     app
       .use(requireTagAccess("assign"))
       .patch(
         "/organizations/:orgId/devices/:endpointId/tags",
-        async ({ authContext, params, body }) => {
-          const actor = getTagActor({ authContext, apiKeyAuth: null });
+        async ({ authContext, apiKeyAuth, params, body, request }) => {
+          const actor = await getTagActor({
+            authContext,
+            apiKeyAuth,
+            headers: request.headers,
+          });
           const parsed = patchDeviceTagsBody.parse(body);
           const device = await db.query.devices.findFirst({
             where: and(
@@ -283,8 +289,12 @@ export const devicesRoutes = new Elysia()
       )
       .put(
         "/organizations/:orgId/devices/:endpointId/tags",
-        async ({ authContext, params, body }) => {
-          const actor = getTagActor({ authContext, apiKeyAuth: null });
+        async ({ authContext, apiKeyAuth, params, body, request }) => {
+          const actor = await getTagActor({
+            authContext,
+            apiKeyAuth,
+            headers: request.headers,
+          });
           const parsed = putDeviceTagsBody.parse(body);
           const device = await db.query.devices.findFirst({
             where: and(
@@ -304,9 +314,10 @@ export const devicesRoutes = new Elysia()
               `Unknown tag definition(s): ${missing.join(", ")}`,
             );
           }
+          const current = await listDeviceTags(params.endpointId);
           const ownership = await assertCanAssignTags(
             actor.organizationId,
-            parsed.tags,
+            [...parsed.tags, ...current],
             actor,
           );
           if (!ownership.ok) {
@@ -314,9 +325,11 @@ export const devicesRoutes = new Elysia()
           }
 
           const tags = await db.transaction(async (tx) => {
-            const next = await replaceDeviceTags(
+            // Only what was checked: a tag added in the meantime stays.
+            const next = await applyDeviceTagChanges(
               params.endpointId,
               parsed.tags,
+              current,
               tx,
             );
             await writeAudit(tx, {
@@ -334,8 +347,12 @@ export const devicesRoutes = new Elysia()
       )
       .post(
         "/organizations/:orgId/devices/tags/bulk",
-        async ({ authContext, body }) => {
-          const actor = getTagActor({ authContext, apiKeyAuth: null });
+        async ({ authContext, apiKeyAuth, body, request }) => {
+          const actor = await getTagActor({
+            authContext,
+            apiKeyAuth,
+            headers: request.headers,
+          });
           const parsed = bulkAssignDeviceTagsBody.parse(body);
           const touched = [...parsed.add, ...parsed.remove];
           const missing = await ensureTagDefinitionsExist(
@@ -392,7 +409,10 @@ export const devicesRoutes = new Elysia()
           return { devices: updated };
         },
       ),
-  )
+  );
+
+const deviceWriteRoutes = new Elysia()
+  .use(requireAuth)
   .group("", (app) =>
     app
       .use(requirePermission({ device: ["update", "approve"] }))
@@ -748,3 +768,8 @@ export const devicesRoutes = new Elysia()
         },
       ),
   );
+
+export const devicesRoutes = new Elysia()
+  .use(deviceReadRoutes)
+  .use(deviceTagRoutes)
+  .use(deviceWriteRoutes);

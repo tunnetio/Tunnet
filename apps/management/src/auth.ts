@@ -38,7 +38,6 @@ import {
   countOwnedOrganizationsTowardQuota,
   getEffectiveOrgPlan,
   isAdminOrOwnerRole,
-  isOwnerRole,
   memberRoleInOrg,
   ownershipCapForUser,
   parseCreatablePlan,
@@ -321,10 +320,15 @@ function buildAuth(license: LicenseManager) {
       if (!userId) {
         throw new APIError("UNAUTHORIZED", { message: "Not authenticated" });
       }
-      const role = await memberRoleInOrg(userId, organizationId);
-      if (!role || !isOwnerRole(role)) {
+      const allowed =
+        (await memberRoleInOrg(userId, organizationId)) !== null &&
+        (await auth.api.hasPermission({
+          headers: ctx.headers ?? new Headers(),
+          body: { organizationId, permissions: { organization: ["delete"] } },
+        }));
+      if (!allowed || !allowed.success) {
         throw new APIError("FORBIDDEN", {
-          message: "Only owners can delete an organization",
+          message: "You are not allowed to delete this organization",
         });
       }
       try {
