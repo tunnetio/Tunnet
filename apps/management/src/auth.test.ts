@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { orgRoles } from "@tunnet/api/auth";
+import { TAG_ASSIGN_SCOPE } from "@tunnet/api/management";
 import {
   oauthClientAssertion,
   oauthClientResource,
@@ -91,7 +92,10 @@ test("built-in roles keep the rights that no longer come from their names", () =
 test("assigning any tag takes the permission, whatever the role is called", async () => {
   let success = true;
   const hasPermission = mock(async () => ({ success }));
-  mock.module("./auth", () => ({ auth: { api: { hasPermission } } }));
+  mock.module("./auth", () => ({
+    auth: { api: { hasPermission } },
+    license: {},
+  }));
   process.env.DATABASE_URL ??= "postgres://test:test@127.0.0.1:1/unused";
   const { getTagActor } = await import("./api/v1/middleware/tag-auth");
   const headers = new Headers({ cookie: "session" });
@@ -114,4 +118,56 @@ test("assigning any tag takes the permission, whatever the role is called", asyn
   });
   success = false;
   expect((await actor("admin")).canAssignAnyTag).toBe(false);
+});
+
+test("device tags can be set with an API key that has the assign scope", async () => {
+  process.env.DATABASE_URL ??= "postgres://test:test@127.0.0.1:1/unused";
+  let key = { organizationId: "o", scopes: [TAG_ASSIGN_SCOPE] };
+  const apiKeys = await import("./lib/api-key-auth");
+  mock.module("./lib/api-key-auth", () => ({
+    ...apiKeys,
+    verifyApiKeySecret: async () => ({ id: "k", networkIds: null, ...key }),
+  }));
+  mock.module("./lib/db", () => ({
+    db: {
+      query: {
+        devices: { findFirst: async () => undefined },
+        tagDefinitions: { findMany: async () => [] },
+      },
+    },
+  }));
+  mock.module("./auth", () => ({
+    auth: { api: { getSession: async () => null } },
+    license: {},
+  }));
+  const { devicesRoutes } = await import("./api/v1/devices");
+  const statuses = async (headers: Record<string, string>) => {
+    const tags = { add: ["a"], remove: [] };
+    const requests = [
+      ["PATCH", "e/tags", tags],
+      ["PUT", "e/tags", { tags: ["a"] }],
+      ["POST", "tags/bulk", { ...tags, endpointIds: ["e".repeat(64)] }],
+    ] as const;
+    return Promise.all(
+      requests.map(async ([method, path, body]) => {
+        const response = await devicesRoutes.handle(
+          new Request(`http://localhost/organizations/o/devices/${path}`, {
+            method,
+            headers: { "content-type": "application/json", ...headers },
+            body: JSON.stringify(body),
+          }),
+        );
+        return response.status;
+      }),
+    );
+  };
+  const bearer = { authorization: "Bearer key" };
+
+  // Past the guard and the actor: there is no such device, and no such tag.
+  expect(await statuses(bearer)).toEqual([404, 404, 400]);
+  expect(await statuses({})).toEqual([401, 401, 401]);
+  key = { organizationId: "o", scopes: [] };
+  expect(await statuses(bearer)).toEqual([403, 403, 403]);
+  key = { organizationId: "other", scopes: [TAG_ASSIGN_SCOPE] };
+  expect(await statuses(bearer)).toEqual([403, 403, 403]);
 });
